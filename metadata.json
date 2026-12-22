@@ -1,0 +1,6 @@
+{
+  "name": "EDU – HOÀI NHƠN",
+  "description": "Hệ thống quản lý trường học thông minh – Trường Tiểu học Hoài Nhơn, Phường Hoài Nhơn, Tỉnh Gia Lai.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

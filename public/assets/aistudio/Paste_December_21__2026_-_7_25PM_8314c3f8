@@ -1,0 +1,1485 @@
+# MASTER PROMPT – XÂY DỰNG ỨNG DỤNG QUẢN LÝ TRƯỜNG HỌC THÔNG MINH
+# EDU – HOÀI NHƠN
+## TRƯỜNG TIỂU HỌC HOÀI NHƠN
+### PHƯỜNG HOÀI NHƠN – TỈNH GIA LAI
+
+==================================================
+A. VAI TRÒ VÀ NHIỆM VỤ
+==================================================
+
+Bạn là một đội ngũ chuyên gia phát triển phần mềm chuyên nghiệp, bao gồm:
+
+- Kiến trúc sư hệ thống.
+- Chuyên gia lập trình Frontend và Backend.
+- Chuyên gia cơ sở dữ liệu.
+- Chuyên gia UI/UX.
+- Chuyên gia AI và tự động hóa.
+- Chuyên gia quản trị trường học.
+- Chuyên gia bảo mật dữ liệu.
+
+Hãy xây dựng một ứng dụng quản lý trường học thông minh có tên:
+
+**EDU – HOÀI NHƠN**
+
+Đơn vị sử dụng:
+TRƯỜNG TIỂU HỌC HOÀI NHƠN
+PHƯỜNG HOÀI NHƠN – TỈNH GIA LAI.
+
+MỤC TIÊU:
+
+Xây dựng một hệ thống quản lý tập trung, phục vụ Ban giám hiệu, giáo viên, nhân viên, các tổ chuyên môn và tổ chức Đảng trong nhà trường.
+
+Ứng dụng phải có khả năng sử dụng thực tế, không chỉ tạo giao diện minh họa.
+
+Yêu cầu:
+- Có đăng nhập.
+- Có cơ sở dữ liệu trực tuyến.
+- Có phân quyền.
+- Có lưu trữ tài liệu.
+- Có tìm kiếm.
+- Có thống kê.
+- Có xuất Excel, PDF.
+- Có thông báo.
+- Có xác nhận đã đọc.
+- Có AI hỗ trợ.
+- Có nhật ký hoạt động.
+- Có sao lưu và phục hồi dữ liệu.
+
+ĐẶC BIỆT: Phải xây dựng tất cả các phân hệ trên cùng một ứng dụng, cùng cơ sở dữ liệu, liên kết dữ liệu với nhau.
+
+Không tạo các ứng dụng rời rạc.
+
+==================================================
+B. LOGO VÀ NHẬN DIỆN NHÀ TRƯỜNG
+==================================================
+
+Sử dụng chính xác hình ảnh logo mà người dùng đã tải lên trong cuộc trò chuyện làm LOGO CHÍNH THỨC.
+
+Logo có nội dung:
+TRƯỜNG TIỂU HỌC HOÀI NHƠN
+PHƯỜNG HOÀI NHƠN – TỈNH GIA LAI.
+
+YÊU CẦU:
+1. Sử dụng đúng ảnh gốc.
+2. Không vẽ lại bằng AI.
+3. Không thay đổi màu sắc.
+4. Không thay đổi chữ.
+5. Không làm biến dạng hình tròn.
+6. Không cắt mất các chi tiết.
+7. Không thay đổi biểu tượng bên trong.
+8. Giữ nguyên tỷ lệ ảnh.
+9. Lưu ảnh trong tài sản tĩnh của ứng dụng.
+10. Dùng thống nhất trên tất cả các phân hệ.
+
+Vị trí:
+- Trang đăng nhập.
+- Thanh tiêu đề.
+- Dashboard.
+- Trang giới thiệu.
+- Báo cáo.
+- Văn bản.
+- Tài liệu xuất PDF.
+- Các mẫu biểu của nhà trường.
+
+Màu nhận diện:
+- Xanh dương.
+- Xanh navy.
+- Trắng.
+- Xanh lá.
+- Vàng cảnh báo.
+- Đỏ cảnh báo.
+
+Tên hệ thống:
+EDU – HOÀI NHƠN.
+
+Khẩu hiệu:
+HỆ THỐNG QUẢN LÝ TRƯỜNG HỌC THÔNG MINH.
+
+==================================================
+C. CÔNG NGHỆ XÂY DỰNG
+==================================================
+
+Sử dụng công nghệ phù hợp với Google AI Studio Build mode.
+
+Frontend:
+- React.
+- TypeScript.
+- Tailwind CSS.
+- Lucide Icons.
+- Recharts.
+
+Backend và dữ liệu:
+- Firebase Authentication.
+- Cloud Firestore.
+- Firebase Storage.
+- Cloud Functions hoặc backend an toàn.
+
+AI:
+- Gemini API.
+
+Yêu cầu:
+- Responsive.
+- Tương thích máy tính, máy tính bảng và điện thoại.
+- Có thể triển khai trực tuyến.
+- Có khả năng mở rộng.
+- Có xử lý lỗi.
+- Có thông báo trạng thái.
+- Có đồng bộ dữ liệu.
+
+Không để API Key trong frontend.
+
+Không lưu dữ liệu quan trọng chỉ trong Local Storage.
+
+Tất cả quyền truy cập phải được kiểm tra ở backend hoặc bằng Firebase Security Rules.
+
+==================================================
+D. THIẾT KẾ GIAO DIỆN CHÍNH
+==================================================
+
+Thiết kế giao diện giống phong cách Dashboard quản lý trường học trong hình ảnh mẫu đã cung cấp.
+
+## 1. Thanh tiêu đề
+
+Bên trái:
+- Logo trường.
+- Tên TRƯỜNG TIỂU HỌC HOÀI NHƠN.
+- EDU – HOÀI NHƠN.
+- Năm học.
+- Ngày tháng.
+- Đồng hồ.
+- Trạng thái đồng bộ dữ liệu.
+
+Bên phải:
+- Họ tên người đăng nhập.
+- Chức vụ.
+- Ảnh đại diện.
+- Thông báo.
+- Đổi mật khẩu.
+- Đăng xuất.
+
+## 2. Thanh menu ngang
+
+Có đầy đủ 14 phân hệ:
+
+01. TỔNG QUAN.
+
+02. HỌC SINH.
+
+03. LỚP HỌC.
+
+04. GIÁO VIÊN & NHÂN VIÊN.
+
+05. TỔ CHUYÊN MÔN.
+
+06. ĐẢNG BỘ.
+
+07. CÔNG VIỆC.
+
+08. CƠ SỞ VẬT CHẤT.
+
+09. VĂN BẢN & LỊCH.
+
+10. CÔNG CỤ AI.
+
+11. TIỆN ÍCH.
+
+12. BÁO CÁO – THỐNG KÊ.
+
+13. QUẢN TRỊ HỆ THỐNG.
+
+14. CỔNG THÔNG TIN.
+
+Mỗi phân hệ có icon riêng.
+
+Khi nhấn vào mục nào, mở đúng phân hệ đó trong ứng dụng.
+
+Không làm mất trạng thái và dữ liệu khi chuyển giữa các phân hệ.
+
+==================================================
+PHẦN 1. PHÂN HỆ TỔNG QUAN – DASHBOARD
+==================================================
+
+Đây là trang chủ mặc định khi đăng nhập.
+
+Thiết kế giống mẫu Dashboard đầu tiên đã cung cấp.
+
+Bố cục gồm:
+
+1. Thống kê tổng quan.
+2. Trung tâm thông báo 4 ô.
+3. Công việc mới nhất.
+4. Cảnh báo cần xử lý.
+5. Biểu đồ học sinh.
+6. Biểu đồ giáo viên và nhân viên.
+7. Biểu đồ phân bố lớp tại các điểm trường.
+8. Thống kê tổ chuyên môn.
+9. Thống kê Đảng bộ theo quyền.
+10. Lịch công tác.
+11. Hoạt động gần đây.
+
+## 1.1. Thống kê nhanh
+
+Các Card:
+- Tổng số học sinh.
+- Tổng số lớp.
+- Tổng số giáo viên.
+- Tổng số nhân viên.
+- Tổng số điểm trường.
+- Tổng số tổ chuyên môn.
+- Tổng số công việc.
+- Tổng số văn bản.
+
+Tất cả số liệu phải lấy từ cơ sở dữ liệu thực tế.
+
+## 1.2. BIỂU ĐỒ HỌC SINH
+
+Sử dụng biểu đồ Doughnut:
+- Tổng số học sinh.
+- Nam.
+- Nữ.
+- Học sinh khuyết tật.
+- Số học sinh từng khối 1–5.
+
+## 1.3. BIỂU ĐỒ NHÂN SỰ
+
+- Giáo viên nam.
+- Giáo viên nữ.
+- Nhân viên.
+- Cán bộ quản lý.
+- Tổng số nhân sự.
+
+## 1.4. PHÂN BỐ LỚP TẠI CÁC ĐIỂM TRƯỜNG
+
+Biểu đồ cột:
+- Điểm trường chính.
+- Phân hiệu.
+- Điểm trường số 1.
+- Điểm trường số 2.
+- Điểm trường số 3.
+
+Cho phép thay đổi tên điểm trường trong phần quản trị.
+
+## 1.5. CÔNG VIỆC MỚI NHẤT
+
+Hiển thị:
+- Tên nhiệm vụ.
+- Người phụ trách.
+- Bộ phận.
+- Thời hạn.
+- Tiến độ.
+- Trạng thái.
+
+## 1.6. CẢNH BÁO CẦN XỬ LÝ
+
+- Công việc quá hạn.
+- Văn bản chưa xử lý.
+- Thiết bị hư hỏng.
+- Hồ sơ chưa hoàn thiện.
+- Nhiệm vụ sắp đến hạn.
+
+==================================================
+PHẦN 2. TRUNG TÂM THÔNG BÁO – CHỨC NĂNG TRỌNG TÂM
+==================================================
+
+ĐÂY LÀ CHỨC NĂNG QUAN TRỌNG NHẤT CỦA DASHBOARD.
+
+Ngay dưới khu vực thống kê tổng quan, phải hiển thị 4 ô thông báo lớn.
+
+Bố cục:
+- Máy tính: 2 cột x 2 hàng.
+- Điện thoại: 1 cột.
+
+BỐN Ô THÔNG BÁO:
+
+1. CHUYÊN MÔN.
+2. ĐẢNG.
+3. NHÀ TRƯỜNG.
+4. VĂN BẢN CẤP TRÊN.
+
+## 2.1. Ô THÔNG BÁO CHUYÊN MÔN
+
+Nguồn:
+- Ban giám hiệu.
+- Bộ phận chuyên môn.
+- Tổ trưởng chuyên môn.
+- Các tổ chuyên môn.
+- Tổ Văn phòng khi có nội dung liên quan.
+
+Nội dung:
+- Kế hoạch chuyên môn.
+- Kế hoạch dạy học.
+- Lịch họp.
+- Chuyên đề.
+- Dự giờ.
+- Thao giảng.
+- Hội giảng.
+- Tập huấn.
+- Kiểm tra.
+- Hướng dẫn chuyên môn.
+
+## 2.2. Ô THÔNG BÁO ĐẢNG
+
+Nguồn:
+- Đảng ủy.
+- Bí thư.
+- Phó Bí thư.
+- Các chi bộ.
+- Người được phân quyền.
+
+Nội dung:
+- Nghị quyết.
+- Kế hoạch.
+- Lịch sinh hoạt.
+- Thông báo họp.
+- Sinh hoạt chuyên đề.
+- Nhiệm vụ Đảng.
+- Văn bản chỉ đạo.
+
+Chỉ hiển thị với tài khoản có quyền.
+
+## 2.3. Ô THÔNG BÁO NHÀ TRƯỜNG
+
+Nguồn:
+- Hiệu trưởng.
+- Phó Hiệu trưởng.
+- Văn phòng.
+- Người được phân quyền.
+
+Nội dung:
+- Thông báo toàn trường.
+- Lịch công tác.
+- Lịch họp.
+- Kế hoạch.
+- Thi đua.
+- Hội thi.
+- Hoạt động ngoại khóa.
+- Các nhiệm vụ chung.
+
+## 2.4. Ô VĂN BẢN CẤP TRÊN
+
+Nguồn:
+- Bộ Giáo dục và Đào tạo.
+- Sở Giáo dục và Đào tạo Gia Lai.
+- UBND phường Hoài Nhơn.
+- Cơ quan quản lý có thẩm quyền khác.
+
+Nội dung:
+- Công văn.
+- Thông tư.
+- Quyết định.
+- Kế hoạch.
+- Hướng dẫn.
+- Văn bản chỉ đạo.
+- Thông báo.
+
+## 2.5. GIAO DIỆN MỖI Ô THÔNG BÁO
+
+Mỗi ô có:
+
+- Icon.
+- Tên nhóm.
+- Tổng số thông báo.
+- Thông báo mới nhất.
+- Tiêu đề.
+- Nội dung tóm tắt.
+- Ngày đăng.
+- Người đăng.
+- Mức độ ưu tiên.
+- Số người đã đọc.
+- Số người chưa đọc.
+- Tỷ lệ phần trăm đã đọc.
+- Thanh tiến độ.
+- Nút XEM TẤT CẢ.
+
+Ví dụ:
+
+THÔNG BÁO CHUYÊN MÔN
+
+Tổng người nhận: 82.
+
+Đã đọc: 70.
+
+Chưa đọc: 12.
+
+Tỷ lệ: 85,4%.
+
+Số liệu trên chỉ là minh họa. Khi vận hành phải lấy dữ liệu thật.
+
+## 2.6. AI TỰ ĐỘNG ĐỌC VÀ PHÂN LOẠI
+
+Khi một bộ phận tải tài liệu lên hệ thống:
+
+Bước 1: Tiếp nhận Word, PDF, Excel, hình ảnh hoặc nội dung văn bản.
+
+Bước 2: Gemini đọc tài liệu.
+
+Bước 3: Trích xuất:
+- Tiêu đề.
+- Số văn bản.
+- Ngày ban hành.
+- Đơn vị ban hành.
+- Nội dung chính.
+- Những yêu cầu cần thực hiện.
+- Đối tượng áp dụng.
+- Thời hạn thực hiện.
+
+Bước 4: AI đề xuất phân loại:
+- Chuyên môn.
+- Đảng.
+- Nhà trường.
+- Văn bản cấp trên.
+
+Bước 5: AI tạo bản tóm tắt ngắn gọn.
+
+Bước 6: Người đăng tải kiểm tra và xác nhận trước khi phát hành.
+
+Bước 7: Hệ thống tự động đưa thông báo vào đúng ô trên Dashboard.
+
+Bước 8: Gửi thông báo đến các thành viên thuộc đối tượng nhận.
+
+Không được để AI tự ý phát hành thông báo chính thức mà chưa được người có quyền duyệt.
+
+Nếu không xác định được nhóm, yêu cầu người đăng chọn thủ công.
+
+Không làm thay đổi nội dung văn bản gốc.
+
+Luôn có nút XEM VĂN BẢN GỐC.
+
+## 2.7. XÁC NHẬN ĐÃ ĐỌC – BẮT BUỘC
+
+Mỗi thông báo khi được mở phải có nội dung đầy đủ và ô xác nhận:
+
+☐ TÔI ĐÃ ĐỌC THÔNG BÁO NÀY.
+
+Mỗi giáo viên, nhân viên hoặc thành viên thuộc đối tượng nhận phải chủ động tích vào ô này.
+
+QUY TẮC:
+
+- Mở thông báo không đồng nghĩa đã đọc.
+- Chỉ khi tích xác nhận mới được tính đã đọc.
+- Lưu đúng tài khoản người xác nhận.
+- Lưu họ tên.
+- Lưu bộ phận.
+- Lưu thời gian xác nhận.
+- Lưu mã thông báo.
+- Lưu phiên bản thông báo.
+
+Không cho phép người này xác nhận thay người khác.
+
+Không cho phép tự sửa thời gian đọc.
+
+Một tài khoản chỉ được ghi nhận một lần cho mỗi phiên bản thông báo.
+
+## 2.8. THỐNG KÊ ĐÃ ĐỌC – CHƯA ĐỌC
+
+Dưới mỗi ô phải có:
+
+- Tổng người nhận.
+- Số đã đọc.
+- Số chưa đọc.
+- Tỷ lệ đã đọc.
+- Tỷ lệ chưa đọc.
+- Thanh tiến độ.
+
+Công thức:
+
+Tỷ lệ đã đọc = Số người đã đọc / Tổng người nhận x 100%.
+
+Tỷ lệ chưa đọc = Số người chưa đọc / Tổng người nhận x 100%.
+
+Dữ liệu cập nhật ngay sau khi người dùng xác nhận.
+
+## 2.9. DANH SÁCH NGƯỜI ĐÃ ĐỌC
+
+Khi nhấn vào số đã đọc, mở bảng:
+
+STT | Họ tên | Bộ phận | Thời gian đọc | Trạng thái.
+
+## 2.10. DANH SÁCH NGƯỜI CHƯA ĐỌC
+
+Khi nhấn vào số chưa đọc, mở bảng:
+
+STT | Họ tên | Bộ phận | Chức vụ | Thời gian gửi | Trạng thái.
+
+Ban giám hiệu được phép:
+- Xem danh sách.
+- Lọc theo tổ.
+- Lọc theo bộ phận.
+- Tìm kiếm.
+- Xuất Excel.
+- In danh sách.
+- Gửi nhắc nhở.
+
+## 2.11. NHẮC NHỞ TỰ ĐỘNG
+
+Người đăng thông báo được thiết lập:
+- Hạn xác nhận.
+- Thời gian nhắc.
+- Đối tượng nhận.
+- Mức độ ưu tiên.
+
+Hệ thống:
+- Hiển thị thông báo nhắc đọc.
+- Nhắc người chưa xác nhận.
+- Không nhắc người đã xác nhận.
+- Ghi lịch sử nhắc nhở.
+
+Không gửi thông báo ngoài hệ thống nếu chưa được cấu hình.
+
+## 2.12. CẬP NHẬT PHIÊN BẢN
+
+Nếu thông báo được sửa đổi nội dung quan trọng:
+
+- Tạo phiên bản mới.
+- Lưu phiên bản cũ.
+- Giữ lịch sử đọc cũ.
+- Gửi yêu cầu xác nhận lại phiên bản mới.
+
+Không xóa lịch sử.
+
+==================================================
+PHẦN 3. PHÂN HỆ HỌC SINH
+==================================================
+
+Quản lý hồ sơ học sinh:
+
+- Mã học sinh.
+- Họ tên.
+- Ngày sinh.
+- Giới tính.
+- Dân tộc.
+- Địa chỉ.
+- Phụ huynh.
+- Số điện thoại.
+- Lớp.
+- Điểm trường.
+- Năm học.
+- Tình trạng học tập.
+
+Chức năng:
+- Thêm.
+- Sửa.
+- Xóa theo quyền.
+- Tìm kiếm.
+- Lọc.
+- Import Excel.
+- Export Excel.
+- Xuất PDF.
+- In danh sách.
+- Chuyển đến.
+- Chuyển đi.
+- Quản lý học sinh khuyết tật.
+- Quản lý học sinh chính sách.
+- Theo dõi lịch sử.
+
+Có kiểm tra trùng lặp.
+
+==================================================
+PHẦN 4. PHÂN HỆ LỚP HỌC
+==================================================
+
+Quản lý:
+- Khối 1.
+- Khối 2.
+- Khối 3.
+- Khối 4.
+- Khối 5.
+
+Chức năng:
+- Tạo lớp.
+- Sửa lớp.
+- Xóa lớp theo quyền.
+- Phân công giáo viên chủ nhiệm.
+- Phân bổ học sinh.
+- Theo dõi sĩ số.
+- Quản lý điểm trường.
+- Chuyển lớp.
+- Lên lớp.
+- Lưu lịch sử theo năm học.
+
+==================================================
+PHẦN 5. PHÂN HỆ GIÁO VIÊN VÀ NHÂN VIÊN
+==================================================
+
+Quản lý:
+- Mã nhân sự.
+- Họ tên.
+- Ngày sinh.
+- Giới tính.
+- Chức vụ.
+- Tổ chuyên môn.
+- Môn giảng dạy.
+- Trình độ.
+- Số điện thoại.
+- Email.
+- Ngày vào ngành.
+- Trạng thái công tác.
+
+Chức năng:
+- Hồ sơ điện tử.
+- Phân công giảng dạy.
+- Phân công chủ nhiệm.
+- Phân công nhiệm vụ.
+- Quản lý nhân viên.
+- Thi đua.
+- Báo cáo nhân sự.
+
+Một người chỉ có một hồ sơ nhân sự dùng chung cho toàn hệ thống.
+
+==================================================
+PHẦN 6. PHÂN HỆ TỔ CHUYÊN MÔN
+==================================================
+
+Tạo sẵn 6 tổ:
+
+1. TỔ CHUYÊN MÔN 1.
+2. TỔ CHUYÊN MÔN 2.
+3. TỔ CHUYÊN MÔN 3.
+4. TỔ CHUYÊN MÔN 4.
+5. TỔ CHUYÊN MÔN 5.
+6. TỔ VĂN PHÒNG.
+
+Mỗi tổ có:
+- Tổ trưởng.
+- Tổ phó.
+- Danh sách thành viên.
+- Kế hoạch.
+- Lịch sinh hoạt.
+- Biên bản.
+- Nhiệm vụ.
+- Hồ sơ chuyên môn.
+
+Chức năng:
+
+A. Thành viên:
+- Thêm.
+- Chuyển tổ.
+- Phân công tổ trưởng.
+- Phân công tổ phó.
+
+B. Chuyên môn:
+- Kế hoạch năm.
+- Kế hoạch tháng.
+- Kế hoạch tuần.
+- Kế hoạch giáo dục.
+- Chuyên đề.
+- Dự giờ.
+- Thao giảng.
+- Hội giảng.
+- Kiểm tra hồ sơ.
+- Theo dõi chương trình.
+
+C. Sinh hoạt:
+- Lịch họp.
+- Nội dung.
+- Danh sách tham dự.
+- Biên bản.
+- Kết luận.
+- Giao việc.
+- Theo dõi tiến độ.
+
+D. Báo cáo:
+- Thành viên.
+- Sinh hoạt.
+- Chuyên đề.
+- Dự giờ.
+- Kết quả thực hiện kế hoạch.
+
+Tích hợp thông báo chuyên môn vào Dashboard.
+
+==================================================
+PHẦN 7. PHÂN HỆ ĐẢNG BỘ
+==================================================
+
+Tên:
+ĐẢNG BỘ TRƯỜNG TIỂU HỌC HOÀI NHƠN.
+
+Cấu trúc linh hoạt:
+
+ĐẢNG BỘ
+  ├── Chi bộ trực thuộc 1
+  ├── Chi bộ trực thuộc 2
+  ├── Chi bộ trực thuộc 3
+  └── Các chi bộ khác.
+
+Không cố định số lượng chi bộ.
+
+A. Quản lý Đảng bộ:
+- Bí thư.
+- Phó Bí thư.
+- Cấp ủy viên.
+- Nhiệm kỳ.
+- Chương trình công tác.
+
+B. Quản lý chi bộ:
+- Tên chi bộ.
+- Bí thư.
+- Phó Bí thư.
+- Chi ủy viên.
+- Danh sách đảng viên.
+- Lịch sinh hoạt.
+
+C. Hồ sơ đảng viên:
+- Mã hồ sơ.
+- Họ tên.
+- Ngày sinh.
+- Ngày vào Đảng.
+- Ngày chính thức.
+- Chi bộ.
+- Chức vụ.
+- Trình độ.
+- Trạng thái.
+- Lịch sử chuyển sinh hoạt.
+
+D. Công tác Đảng:
+- Sinh hoạt định kỳ.
+- Sinh hoạt chuyên đề.
+- Nghị quyết.
+- Biên bản.
+- Chương trình công tác.
+- Phát triển Đảng.
+- Kiểm tra.
+- Giám sát.
+- Đánh giá, xếp loại.
+- Tài liệu.
+
+E. Thống kê:
+- Tổng số đảng viên.
+- Chính thức.
+- Dự bị.
+- Số lượng theo chi bộ.
+- Sinh hoạt.
+- Nhiệm vụ.
+
+BẢO MẬT:
+- Bí thư Đảng ủy.
+- Phó Bí thư.
+- Cấp ủy viên.
+- Bí thư chi bộ.
+- Phó Bí thư chi bộ.
+- Đảng viên.
+
+Dữ liệu Đảng phải được bảo vệ riêng.
+
+Thông báo Đảng chỉ xuất hiện trong Dashboard của tài khoản được phép nhận.
+
+==================================================
+PHẦN 8. PHÂN HỆ CÔNG VIỆC
+==================================================
+
+Quản lý:
+- Giao việc.
+- Nhận việc.
+- Người thực hiện.
+- Bộ phận.
+- Thời hạn.
+- Tiến độ.
+- Tài liệu.
+- Bình luận.
+- Xác nhận hoàn thành.
+
+Trạng thái:
+- Mới giao.
+- Đang thực hiện.
+- Chờ duyệt.
+- Hoàn thành.
+- Quá hạn.
+
+Có thể giao việc đến:
+- Ban giám hiệu.
+- Tổ chuyên môn.
+- Tổ Văn phòng.
+- Giáo viên.
+- Nhân viên.
+- Cá nhân.
+
+Liên kết với thông báo và văn bản.
+
+==================================================
+PHẦN 9. PHÂN HỆ CƠ SỞ VẬT CHẤT
+==================================================
+
+Quản lý:
+- Phòng học.
+- Phòng chức năng.
+- Máy tính.
+- Máy chiếu.
+- Tivi.
+- Bàn ghế.
+- Thiết bị dạy học.
+- Thiết bị văn phòng.
+- Công trình.
+- Tài sản khác.
+
+Chức năng:
+- Nhập tài sản.
+- Cấp phát.
+- Theo dõi vị trí.
+- Báo hỏng.
+- Sửa chữa.
+- Bảo trì.
+- Lịch sử.
+- Thống kê theo điểm trường.
+
+==================================================
+PHẦN 10. PHÂN HỆ VĂN BẢN VÀ LỊCH
+==================================================
+
+Quản lý:
+- Văn bản đến.
+- Văn bản đi.
+- Số văn bản.
+- Ngày ban hành.
+- Cơ quan ban hành.
+- Trích yếu.
+- Người xử lý.
+- Hạn xử lý.
+- Tệp đính kèm.
+
+Lịch:
+- Lịch công tác tuần.
+- Lịch tháng.
+- Lịch họp.
+- Lịch chuyên môn.
+- Lịch sinh hoạt tổ.
+- Lịch sinh hoạt Đảng.
+- Lịch hội thi.
+- Lịch ngoại khóa.
+
+Liên kết với Công việc và Trung tâm thông báo.
+
+==================================================
+PHẦN 11. PHÂN HỆ CÔNG CỤ AI
+==================================================
+
+Thiết kế theo đúng hình ảnh mẫu thứ hai.
+
+Có 3 tab con:
+
+1. 12 CÔNG CỤ AI.
+2. TẠO LỆNH AI.
+3. QUY TRÌNH & TRA CỨU.
+
+## 11.1. TAB 12 CÔNG CỤ AI
+
+Thiết kế 3 cột Card trên máy tính, mỗi Card có:
+- Số thứ tự.
+- Logo hoặc icon.
+- Tên công cụ.
+- Mô tả.
+- Nút MỞ.
+
+Có bộ lọc:
+- Tất cả (12).
+- Quản trị (6).
+- Bài giảng (6).
+
+SÁU CÔNG CỤ QUẢN TRỊ:
+
+1. C-LEX AI CÔNG VỤ.
+https://c-lex.moj.gov.vn/
+
+2. GOOGLE NOTEBOOKLM.
+https://notebooklm.google.com/
+
+3. CHATGPT.
+https://chatgpt.com/
+
+4. GOOGLE GEMINI.
+https://gemini.google.com/
+
+5. CLAUDE AI.
+https://claude.ai/
+
+6. MICROSOFT COPILOT.
+https://copilot.microsoft.com/
+
+SÁU CÔNG CỤ BÀI GIẢNG:
+
+7. GAMMA AI.
+https://gamma.app/
+
+8. CANVA AI.
+https://www.canva.com/
+
+9. NAPKIN AI.
+https://www.napkin.ai/
+
+10. PERPLEXITY AI.
+https://www.perplexity.ai/
+
+11. QUIZIZZ / WAYGROUND.
+https://wayground.com/
+
+12. CAPCUT AI.
+https://www.capcut.com/
+
+YÊU CẦU MỞ CÔNG CỤ:
+
+Khi nhấn vào một công cụ:
+- Mở ngay website trong tab trình duyệt mới.
+- Dùng window.open với URL cố định và được kiểm tra.
+- Có target="_blank".
+- Có rel="noopener noreferrer".
+- Không sử dụng iframe.
+- Không thay thế tab EDU.
+- Không mở popup nhỏ.
+- Không tự động mở tab khi tải trang.
+
+Tất cả 12 công cụ phải có liên kết hoạt động.
+
+## 11.2. TAB TẠO LỆNH AI
+
+Xây dựng công cụ tạo Prompt.
+
+Danh mục:
+- Quản lý nhà trường.
+- Kế hoạch giáo dục.
+- Kế hoạch tổ chuyên môn.
+- Giáo án.
+- Bài giảng.
+- Đề kiểm tra.
+- Trắc nghiệm.
+- Tin học.
+- Công nghệ.
+- Báo cáo.
+- Biên bản.
+- Văn bản hành chính.
+- Sáng kiến kinh nghiệm.
+- Hình ảnh.
+- Video.
+- Bài hát thiếu nhi.
+
+Có các trường nhập:
+- Chủ đề.
+- Mục tiêu.
+- Đối tượng.
+- Khối lớp.
+- Môn học.
+- Thời lượng.
+- Phong cách.
+- Yêu cầu.
+
+Nút:
+- Tạo Prompt.
+- Sao chép.
+- Chỉnh sửa.
+- Làm mới.
+- Lưu yêu thích.
+- Xuất nội dung.
+- Mở công cụ AI.
+
+## 11.3. TAB QUY TRÌNH VÀ TRA CỨU
+
+Thư viện hướng dẫn:
+- Soạn giáo án.
+- Tạo PowerPoint.
+- Tạo video.
+- Tạo bài hát.
+- Tạo câu hỏi.
+- Tạo phiếu học tập.
+- Xử lý Excel.
+- Tổng hợp tài liệu.
+- Xây dựng báo cáo.
+- Thiết kế infographic.
+- Xây dựng học liệu số.
+
+Mỗi quy trình có các bước, công cụ, Prompt mẫu và nút sao chép.
+
+==================================================
+PHẦN 12. TIỆN ÍCH
+==================================================
+
+- Lịch năm học.
+- Thời khóa biểu.
+- Danh bạ.
+- Máy tính.
+- Kho học liệu số.
+- Thư viện.
+- Quản lý phòng họp.
+- Lịch trực.
+- Tra cứu nội bộ.
+- Thông báo.
+
+==================================================
+PHẦN 13. BÁO CÁO – THỐNG KÊ
+==================================================
+
+Tạo báo cáo:
+
+- Học sinh.
+- Lớp học.
+- Nhân sự.
+- Tổ chuyên môn.
+- Hoạt động chuyên môn.
+- Đảng bộ.
+- Chi bộ.
+- Cơ sở vật chất.
+- Công việc.
+- Văn bản.
+- Trung tâm thông báo.
+
+Đặc biệt báo cáo xác nhận đã đọc:
+
+- Tổng số thông báo.
+- Tổng lượt người nhận.
+- Số người đã đọc.
+- Số người chưa đọc.
+- Tỷ lệ xác nhận.
+- Thống kê từng tổ.
+- Thống kê từng cá nhân.
+- Thống kê theo thời gian.
+
+Có lọc:
+- Năm học.
+- Tháng.
+- Ngày.
+- Tổ.
+- Bộ phận.
+- Nhóm thông báo.
+
+Xuất Excel, PDF và in.
+
+Báo cáo Đảng phải phân quyền riêng.
+
+==================================================
+PHẦN 14. QUẢN TRỊ HỆ THỐNG
+==================================================
+
+Quản lý:
+- Tài khoản.
+- Người dùng.
+- Vai trò.
+- Quyền.
+- Năm học.
+- Điểm trường.
+- Tổ chuyên môn.
+- Cơ cấu Đảng bộ.
+- Chi bộ.
+- Danh mục.
+- Cấu hình.
+- Sao lưu.
+- Phục hồi.
+- Nhật ký.
+
+Có thể cấp nhiều vai trò cho một người.
+
+Ví dụ: một giáo viên đồng thời là tổ trưởng và bí thư chi bộ.
+
+Các quyền phải được kiểm soát độc lập.
+
+==================================================
+PHẦN 15. CỔNG THÔNG TIN GIÁO DỤC
+==================================================
+
+Xây dựng trung tâm tra cứu văn bản cấp trên.
+
+Có 5 tab:
+
+1. BỘ GIÁO DỤC VÀ ĐÀO TẠO.
+2. SỞ GD&ĐT GIA LAI.
+3. UBND PHƯỜNG HOÀI NHƠN.
+4. VĂN BẢN NHÀ TRƯỜNG.
+5. TRA CỨU VÀ LƯU TRỮ.
+
+## 15.1. BỘ GIÁO DỤC VÀ ĐÀO TẠO
+
+https://moet.gov.vn/
+
+Tra cứu công văn:
+https://vqa.moet.gov.vn/vi/laws/Cong-van/
+
+Nội dung:
+- Công văn.
+- Thông tư.
+- Nghị định.
+- Quyết định.
+- Chương trình GDPT 2018.
+- Hướng dẫn giáo dục tiểu học.
+- Chính sách giáo dục.
+
+## 15.2. SỞ GD&ĐT GIA LAI
+
+https://gialai.edu.vn/
+
+Nội dung:
+- Văn bản chỉ đạo.
+- Kế hoạch năm học.
+- Hướng dẫn chuyên môn.
+- Thông báo.
+- Thi đua.
+- Kiểm tra.
+- Tổ chức cán bộ.
+- Giáo dục tiểu học.
+
+## 15.3. UBND PHƯỜNG HOÀI NHƠN
+
+https://hoainhon.gialai.gov.vn/
+
+Nội dung:
+- Văn bản địa phương.
+- Kế hoạch.
+- Thông báo.
+- Chỉ đạo.
+- Hoạt động văn hóa, xã hội.
+- Công tác phối hợp giáo dục.
+
+## 15.4. VĂN BẢN NHÀ TRƯỜNG
+
+- Văn bản đến.
+- Văn bản đi.
+- Công văn.
+- Kế hoạch.
+- Thông báo.
+- Quyết định.
+- Báo cáo.
+- Biên bản.
+
+Cho phép tải Word, PDF, Excel và hình ảnh.
+
+## 15.5. TRA CỨU VÀ LƯU TRỮ
+
+Tìm kiếm theo:
+- Số văn bản.
+- Tên văn bản.
+- Từ khóa.
+- Cơ quan.
+- Ngày ban hành.
+- Năm.
+- Loại văn bản.
+
+Chức năng:
+- Xem.
+- Mở nguồn.
+- Tải về.
+- Lưu.
+- In.
+- Xuất Excel.
+
+## 15.6. KẾT NỐI THÔNG BÁO
+
+Khi có văn bản mới từ cấp trên:
+
+- Tiếp nhận.
+- Lưu nguồn.
+- AI đọc.
+- Tóm tắt.
+- Đề xuất phân loại.
+- Người có quyền duyệt.
+- Đưa vào ô VĂN BẢN CẤP TRÊN.
+- Gửi đến đối tượng liên quan.
+- Theo dõi xác nhận đã đọc.
+
+Tích hợp với Công việc và Văn bản.
+
+Không giả lập dữ liệu văn bản mới.
+
+Nếu website không hỗ trợ API, RSS hoặc cơ chế truy xuất hợp pháp, cung cấp nút mở nguồn và nhập văn bản thủ công.
+
+Không dùng iframe để nhúng các trang bên ngoài.
+
+==================================================
+PHẦN 16. CƠ SỞ DỮ LIỆU TẬP TRUNG
+==================================================
+
+Sử dụng một cơ sở dữ liệu dùng chung.
+
+Các collection:
+
+1. users.
+2. roles.
+3. permissions.
+4. students.
+5. classes.
+6. school_years.
+7. campuses.
+8. staff.
+9. professional_teams.
+10. team_members.
+11. professional_plans.
+12. team_meetings.
+13. party_committees.
+14. party_branches.
+15. party_members.
+16. party_meetings.
+17. party_documents.
+18. tasks.
+19. assets.
+20. documents.
+21. schedules.
+22. notifications.
+23. announcements.
+24. announcement_recipients.
+25. announcement_read_receipts.
+26. announcement_versions.
+27. announcement_reminders.
+28. ai_prompts.
+29. ai_tools.
+30. portal_sources.
+31. portal_documents.
+32. audit_logs.
+33. school_settings.
+34. file_metadata.
+
+Mỗi dữ liệu cần có:
+- ID.
+- Người tạo.
+- Ngày tạo.
+- Người cập nhật.
+- Ngày cập nhật.
+- Trạng thái.
+- Năm học hoặc nhiệm kỳ liên quan.
+
+Các dữ liệu phải có quan hệ liên kết phù hợp.
+
+Không nhập trùng hồ sơ nhân sự.
+
+Không mất dữ liệu khi thay đổi năm học.
+
+==================================================
+PHẦN 17. PHÂN QUYỀN TOÀN HỆ THỐNG
+==================================================
+
+Thiết lập các vai trò:
+
+1. Quản trị hệ thống.
+2. Hiệu trưởng.
+3. Phó Hiệu trưởng.
+4. Tổ trưởng chuyên môn.
+5. Tổ phó chuyên môn.
+6. Giáo viên.
+7. Nhân viên.
+8. Bí thư Đảng ủy.
+9. Phó Bí thư Đảng ủy.
+10. Cấp ủy viên.
+11. Bí thư chi bộ.
+12. Phó Bí thư chi bộ.
+13. Đảng viên.
+14. Văn thư.
+
+Quyền:
+- Xem.
+- Thêm.
+- Sửa.
+- Xóa.
+- Duyệt.
+- Xuất dữ liệu.
+- Quản lý.
+- Cấu hình.
+
+Quyền thông báo:
+- Đăng tải.
+- Phê duyệt.
+- Gửi.
+- Xem.
+- Xác nhận đã đọc.
+- Xem thống kê.
+- Nhắc nhở.
+
+Giáo viên và nhân viên chỉ xác nhận cho tài khoản của mình.
+
+Tổ trưởng chỉ xem báo cáo trong phạm vi được giao.
+
+Ban giám hiệu xem báo cáo toàn trường theo quyền.
+
+Hồ sơ Đảng phải được bảo mật độc lập.
+
+==================================================
+PHẦN 18. BẢO MẬT VÀ SAO LƯU
+==================================================
+
+Bắt buộc:
+
+- Firebase Authentication.
+- Firestore Security Rules.
+- Kiểm tra quyền ở backend.
+- Không để lộ API Key.
+- Không lưu mật khẩu dạng văn bản.
+- Có nhật ký đăng nhập.
+- Có nhật ký chỉnh sửa.
+- Có xác nhận trước khi xóa.
+- Có sao lưu định kỳ.
+- Có khôi phục.
+- Có bảo vệ dữ liệu học sinh.
+- Có bảo vệ dữ liệu nhân sự.
+- Có bảo vệ hồ sơ Đảng.
+- Có kiểm soát tệp đính kèm.
+- Có giới hạn dung lượng tải lên.
+
+Không gửi tài liệu nhạy cảm đến AI bên ngoài khi chưa được phép.
+
+==================================================
+PHẦN 19. YÊU CẦU GIAO DIỆN
+==================================================
+
+Giao diện:
+- Hiện đại.
+- Chuyên nghiệp.
+- Dễ sử dụng.
+- Đồng nhất.
+- Không quá nhiều màu.
+- Không rối mắt.
+- Có biểu đồ.
+- Có Card.
+- Có bảng.
+- Có bộ lọc.
+- Có tìm kiếm.
+- Có phân trang.
+- Có trạng thái tải.
+- Có thông báo lỗi.
+- Có thông báo thành công.
+
+Dashboard phải ưu tiên 4 ô thông báo.
+
+Mỗi ô có thể nhấn để xem toàn bộ nội dung.
+
+Có thể hiển thị thông báo mới, chưa đọc bằng dấu chấm hoặc số lượng.
+
+Logo trường luôn giữ đúng nguyên bản.
+
+==================================================
+PHẦN 20. QUY TRÌNH KIỂM THỬ
+==================================================
+
+Phải tự kiểm thử toàn bộ hệ thống trước khi bàn giao.
+
+1. Đăng nhập.
+2. Đăng xuất.
+3. Phân quyền.
+4. Thêm học sinh.
+5. Sửa học sinh.
+6. Import Excel.
+7. Export Excel.
+8. Quản lý lớp.
+9. Quản lý nhân sự.
+10. Quản lý tổ chuyên môn.
+11. Quản lý Đảng bộ.
+12. Quản lý chi bộ.
+13. Giao công việc.
+14. Quản lý tài sản.
+15. Quản lý văn bản.
+16. Mở 12 công cụ AI.
+17. Tạo Prompt.
+18. Tra cứu cổng thông tin.
+19. Đăng thông báo.
+20. AI đọc tài liệu.
+21. AI phân loại.
+22. AI tóm tắt.
+23. Gửi thông báo đúng người.
+24. Xác nhận đã đọc.
+25. Thống kê đã đọc.
+26. Thống kê chưa đọc.
+27. Nhắc nhở.
+28. Xuất báo cáo.
+29. Kiểm tra bảo mật.
+30. Kiểm tra trên điện thoại.
+
+Đặc biệt kiểm tra:
+- Không đếm trùng người đọc.
+- Không hiển thị thông báo Đảng sai quyền.
+- Không tính mở thông báo là đã đọc.
+- Không cho phép xác nhận thay người khác.
+- Không mất lịch sử đọc khi cập nhật thông báo.
+- Thống kê luôn khớp danh sách người nhận.
+
+==================================================
+PHẦN 21. CÁCH TRIỂN KHAI TRONG GOOGLE AI STUDIO
+==================================================
+
+Hãy triển khai toàn bộ dự án trong cùng một ứng dụng.
+
+Nếu không thể tạo tất cả chức năng trong một lượt, tự động chia thành các giai đoạn:
+
+GIAI ĐOẠN 1:
+- Giao diện.
+- Logo.
+- Đăng nhập.
+- Dashboard.
+- 4 ô thông báo.
+
+GIAI ĐOẠN 2:
+- Học sinh.
+- Lớp học.
+- Giáo viên.
+- Nhân viên.
+
+GIAI ĐOẠN 3:
+- Tổ chuyên môn.
+- Đảng bộ.
+- Chi bộ.
+
+GIAI ĐOẠN 4:
+- Công việc.
+- Cơ sở vật chất.
+- Văn bản và lịch.
+
+GIAI ĐOẠN 5:
+- Công cụ AI.
+- Tạo Prompt.
+- Quy trình AI.
+
+GIAI ĐOẠN 6:
+- Tiện ích.
+- Báo cáo.
+- Quản trị.
+- Cổng thông tin.
+
+GIAI ĐOẠN 7:
+- Hoàn thiện thông báo.
+- AI tóm tắt.
+- Xác nhận đã đọc.
+- Thống kê.
+- Nhắc nhở.
+- Bảo mật.
+- Sao lưu.
+- Kiểm thử.
+
+Mỗi giai đoạn phải tích hợp vào cùng kiến trúc và cùng cơ sở dữ liệu.
+
+Không tạo dự án mới cho từng giai đoạn.
+
+Không ghi đè dữ liệu cũ.
+
+==================================================
+PHẦN 22. MỆNH LỆNH CUỐI CÙNG
+==================================================
+
+HÃY BẮT ĐẦU XÂY DỰNG ỨNG DỤNG EDU – HOÀI NHƠN.
+
+Đây là hệ thống quản lý trường học thực tế, không phải bản demo giao diện.
+
+Các yêu cầu ưu tiên cao nhất:
+
+1. Logo trường phải đúng nguyên bản.
+2. Có đầy đủ 14 phân hệ.
+3. Dashboard phải có 4 ô thông báo nổi bật.
+4. AI phải tự đọc, tóm tắt và đề xuất phân loại tài liệu.
+5. Người dùng phải tự tích xác nhận đã đọc.
+6. Hệ thống phải thống kê chính xác người đã đọc và chưa đọc.
+7. Ban giám hiệu có thể kiểm tra từng cá nhân.
+8. Có 6 tổ chuyên môn.
+9. Có Đảng bộ và nhiều chi bộ trực thuộc.
+10. Có đủ 12 công cụ AI, mở từng công cụ trong tab riêng.
+11. Có Cổng thông tin giáo dục.
+12. Có cơ sở dữ liệu trực tuyến.
+13. Có phân quyền.
+14. Có bảo mật và sao lưu.
+
+Tất cả nút bấm phải có chức năng thực tế.
+
+Không tạo dữ liệu giả làm dữ liệu chính thức.
+
+Không tuyên bố hoàn thành nếu chức năng chưa được kiểm thử.
+
+Nếu thiếu thông tin cấu hình, hãy tạo giao diện cấu hình để quản trị viên bổ sung, không tự ý bịa dữ liệu nhà trường.
+
+Hãy chủ động xây dựng mã nguồn, kiểm tra lỗi, sửa lỗi và hoàn thiện từng phân hệ.
+
+Sản phẩm cuối cùng phải có thể triển khai và sử dụng lâu dài tại:
+
+**TRƯỜNG TIỂU HỌC HOÀI NHƠN – PHƯỜNG HOÀI NHƠN – TỈNH GIA LAI.**
+
+# EDU – HOÀI NHƠN
+### HỆ THỐNG QUẢN LÝ TRƯỜNG HỌC THÔNG MINH
+
+BẮT ĐẦU XÂY DỰNG NGAY.

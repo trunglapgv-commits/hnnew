@@ -1,0 +1,677 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Core Primitives & Identity Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerified() && request.auth.token.email == 'trunglapgv@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isSchoolMember() {
+      return isAdmin() || (
+        isVerified() && exists(/databases/$(database)/documents/school_members/$(request.auth.uid))
+      );
+    }
+
+    function isPrincipal() {
+      return isBootstrapAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.roles.hasAny([
+          'principal'
+        ])
+      );
+    }
+
+    function isLeadership() {
+      return isAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.roles.hasAny([
+          'system_admin',
+          'principal',
+          'vice_principal'
+        ])
+      );
+    }
+
+    function isPartyMember() {
+      return isAdmin() || (
+        isVerified() && exists(/databases/$(database)/documents/party_access/$(request.auth.uid))
+      );
+    }
+
+    function isPartyLeader() {
+      return isAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.roles.hasAny([
+          'system_admin',
+          'party_secretary',
+          'party_vice_secretary',
+          'party_committee_member',
+          'branch_secretary',
+          'branch_vice_secretary'
+        ])
+      );
+    }
+
+    function isPublisher() {
+      return isLeadership() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.roles.hasAny([
+          'team_leader',
+          'clerk',
+          'party_secretary',
+          'party_vice_secretary',
+          'branch_secretary'
+        ])
+      );
+    }
+
+    function isOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function isValidSchoolScope(data) {
+      return data.schoolId is string && data.schoolId == 'TH_HOAINHON';
+    }
+
+    // --- Validation Blueprints (Pillar 2) ---
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['uid', 'email', 'fullName', 'roles', 'isPartyMember', 'status', 'schoolId', 'createdBy']) &&
+        data.keys().hasOnly([
+          'uid', 'username', 'email', 'fullName', 'title', 'department', 'staffId',
+          'roles', 'isPartyMember', 'status', 'schoolId', 'schoolYear',
+          'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() <= 200 &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 150 &&
+        data.roles is list && data.roles.size() <= 14 &&
+        data.isPartyMember is bool &&
+        data.status in ['active', 'inactive', 'pending'] &&
+        isValidSchoolScope(data) &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll([
+          'studentCode', 'fullName', 'gender', 'className', 'grade',
+          'campusId', 'schoolYear', 'studyStatus', 'isDisability',
+          'isPolicyStudent', 'schoolId', 'status', 'createdBy'
+        ]) &&
+        data.keys().hasOnly([
+          'studentCode', 'fullName', 'dob', 'gender', 'ethnicity', 'address',
+          'parentName', 'parentPhone', 'classId', 'className', 'grade',
+          'campusId', 'campusName', 'schoolYear', 'studyStatus',
+          'isDisability', 'isPolicyStudent', 'policyNote',
+          'accountUsername', 'accountPassword', 'schoolId',
+          'status', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.studentCode is string && data.studentCode.size() >= 1 && data.studentCode.size() <= 40 &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 150 &&
+        data.gender in ['Nam', 'Nữ'] &&
+        data.className is string && data.className.size() >= 1 && data.className.size() <= 40 &&
+        data.grade is int && data.grade >= 1 && data.grade <= 5 &&
+        data.campusId is string && data.campusId.size() <= 64 &&
+        data.schoolYear is string && data.schoolYear.size() <= 32 &&
+        data.studyStatus in ['Đang học', 'Chuyển đến', 'Chuyển đi', 'Bảo lưu', 'Hoàn thành'] &&
+        data.isDisability is bool &&
+        data.isPolicyStudent is bool &&
+        isValidSchoolScope(data) &&
+        data.status is string && data.status.size() <= 32 &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidClass(data) {
+      return data.keys().hasAll(['name', 'grade', 'campusId', 'schoolYear', 'schoolId', 'status', 'createdBy']) &&
+        data.keys().hasOnly([
+          'name', 'grade', 'campusId', 'campusName', 'homeroomTeacherId',
+          'homeroomTeacherUserId', 'homeroomTeacherName', 'schoolYear', 'capacity',
+          'isLocked', 'lockedAt', 'lockedBy', 'schoolId',
+          'status', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 40 &&
+        data.grade is int && data.grade >= 1 && data.grade <= 5 &&
+        data.campusId is string && data.campusId.size() <= 64 &&
+        data.schoolYear is string && data.schoolYear.size() <= 32 &&
+        isValidSchoolScope(data) &&
+        data.status is string && data.status.size() <= 32 &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidStaff(data) {
+      return data.keys().hasAll([
+          'staffCode', 'fullName', 'gender', 'position', 'staffType',
+          'teamId', 'workStatus', 'schoolId', 'status', 'createdBy'
+        ]) &&
+        data.keys().hasOnly([
+          'staffCode', 'fullName', 'dob', 'gender', 'position', 'staffType',
+          'teamId', 'teamName', 'subject', 'qualification', 'phone', 'email',
+          'joinDate', 'workStatus', 'isPartyMember', 'homeroomClass',
+          'schoolYear', 'schoolId', 'status', 'createdBy', 'updatedBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.staffCode is string && data.staffCode.size() >= 1 && data.staffCode.size() <= 40 &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 150 &&
+        data.gender in ['Nam', 'Nữ'] &&
+        data.position is string && data.position.size() <= 120 &&
+        data.staffType in ['Cán bộ quản lý', 'Giáo viên', 'Nhân viên'] &&
+        data.teamId is string && data.teamId.size() <= 64 &&
+        data.workStatus is string && data.workStatus.size() <= 40 &&
+        isValidSchoolScope(data) &&
+        data.status is string && data.status.size() <= 32 &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll([
+          'code', 'category', 'title', 'summary', 'content', 'priority',
+          'version', 'authorName', 'status', 'schoolId', 'createdBy'
+        ]) &&
+        data.keys().hasOnly([
+          'code', 'category', 'title', 'summary', 'content', 'documentNumber',
+          'issuedDate', 'issuingAgency', 'actionRequirements', 'targetScope',
+          'recipientUserIds', 'priority', 'confirmDeadline', 'version',
+          'authorName', 'authorDepartment', 'sourceFileName', 'sourceUrl',
+          'status', 'schoolYear', 'schoolId', 'createdBy', 'updatedBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 64 &&
+        data.category in ['professional', 'party', 'school', 'directive'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 300 &&
+        data.summary is string && data.summary.size() <= 2000 &&
+        data.content is string && data.content.size() <= 15000 &&
+        data.priority in ['Khẩn', 'Cao', 'Bình thường'] &&
+        data.version is int && data.version >= 1 && data.version <= 100 &&
+        data.authorName is string && data.authorName.size() <= 150 &&
+        data.status in ['draft', 'published', 'archived'] &&
+        (!('recipientUserIds' in data) || (data.recipientUserIds is list && data.recipientUserIds.size() <= 300)) &&
+        isValidSchoolScope(data) &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidReadReceipt(data) {
+      return data.keys().hasAll([
+          'announcementId', 'announcementVersion', 'userId',
+          'fullName', 'department', 'schoolId', 'confirmedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'announcementId', 'announcementVersion', 'userId',
+          'fullName', 'department', 'schoolId', 'confirmedAt'
+        ]) &&
+        isValidId(data.announcementId) &&
+        data.announcementVersion is int && data.announcementVersion >= 1 &&
+        isValidId(data.userId) &&
+        data.userId == request.auth.uid &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 150 &&
+        data.department is string && data.department.size() <= 120 &&
+        isValidSchoolScope(data) &&
+        data.confirmedAt == request.time;
+    }
+
+    function isValidPartyRecord(data) {
+      return data.keys().hasAll(['partyScope', 'schoolId', 'status', 'createdBy']) &&
+        data.keys().size() <= 40 &&
+        data.partyScope is string && data.partyScope == 'DANG_BO_TH_HOAINHON' &&
+        isValidSchoolScope(data) &&
+        data.status is string && data.status.size() <= 64 &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidActivityPhoto(data) {
+      return data.keys().hasAll([
+          'title', 'category', 'imageUrl', 'eventDate', 'views',
+          'schoolId', 'status', 'createdBy'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'title', 'category', 'imageUrl', 'eventDate', 'description',
+          'uploadedByName', 'views', 'schoolYear', 'schoolId', 'status',
+          'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.category in ['Nhà trường', 'Chuyên môn', 'Đảng bộ'] &&
+        data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 1000 &&
+        (data.imageUrl.matches('^/assets/.*') || data.imageUrl.matches('^/api/files/gallery/.*') || data.imageUrl.matches('^https://.*')) &&
+        data.eventDate is string && data.eventDate.size() <= 32 &&
+        data.views is int && data.views >= 0 && data.views <= 10000000 &&
+        isValidSchoolScope(data) &&
+        data.status is string && data.status.size() <= 32 &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidSchoolRecord(data) {
+      return data.keys().hasAll(['schoolId', 'status', 'createdBy']) &&
+        data.keys().size() <= 40 &&
+        isValidSchoolScope(data) &&
+        data.status is string && data.status.size() <= 64 &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    // --- Test connection doc (read-only ping) ---
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // --- Access Control Lists ---
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin() && existing().schoolId == 'TH_HOAINHON';
+      allow create, update, delete: if isValidId(uid) && isAdmin();
+    }
+
+    match /school_members/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isLeadership());
+      allow list: if isLeadership() && existing().schoolId == 'TH_HOAINHON';
+      allow create, update, delete: if isValidId(uid) && isLeadership();
+    }
+
+    match /party_access/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isPartyLeader());
+      allow list: if isPartyLeader() && existing().partyScope == 'DANG_BO_TH_HOAINHON';
+      allow create, update, delete: if isValidId(uid) && isPartyLeader();
+    }
+
+    // --- 1. Users (PII Protected) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isLeadership());
+      allow list: if isLeadership() && existing().schoolId == 'TH_HOAINHON';
+      allow create: if isValidId(userId) && isValidUserAccount(incoming()) && (
+        isAdmin() ||
+        (isOwner(userId) && incoming().uid == request.auth.uid && incoming().createdBy == request.auth.uid && incoming().roles.size() == 1 && incoming().roles[0] == 'teacher' && incoming().isPartyMember == false)
+      );
+      allow update: if isValidId(userId) && isValidUserAccount(incoming()) && incoming().uid == existing().uid && incoming().createdBy == existing().createdBy && (
+        isAdmin() ||
+        (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'title', 'department', 'updatedBy', 'updatedAt']))
+      );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // --- 2-3. Roles & Permissions ---
+    match /roles/{roleId} {
+      allow get: if isValidId(roleId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create, update: if isValidId(roleId) && isValidSchoolRecord(incoming()) && isAdmin();
+      allow delete: if isValidId(roleId) && isAdmin();
+    }
+
+    match /permissions/{permissionId} {
+      allow get: if isValidId(permissionId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create, update: if isValidId(permissionId) && isValidSchoolRecord(incoming()) && isAdmin();
+      allow delete: if isValidId(permissionId) && isAdmin();
+    }
+
+    // --- 4. Students ---
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create: if isValidId(studentId) && isValidStudent(incoming()) && incoming().createdBy == request.auth.uid && (
+        isLeadership() ||
+        (
+          isSchoolMember() &&
+          ('classId' in incoming()) &&
+          exists(/databases/$(database)/documents/classes/$(incoming().classId)) &&
+          get(/databases/$(database)/documents/classes/$(incoming().classId)).data.isLocked != true &&
+          get(/databases/$(database)/documents/classes/$(incoming().classId)).data.homeroomTeacherUserId == request.auth.uid
+        )
+      );
+      allow update: if isValidId(studentId) && isValidStudent(incoming()) && incoming().createdBy == existing().createdBy && (
+        isLeadership() ||
+        (
+          isSchoolMember() &&
+          ('classId' in existing()) &&
+          incoming().classId == existing().classId &&
+          exists(/databases/$(database)/documents/classes/$(existing().classId)) &&
+          get(/databases/$(database)/documents/classes/$(existing().classId)).data.isLocked != true &&
+          get(/databases/$(database)/documents/classes/$(existing().classId)).data.homeroomTeacherUserId == request.auth.uid
+        )
+      );
+      allow delete: if isValidId(studentId) && (
+        isLeadership() ||
+        (
+          isSchoolMember() &&
+          ('classId' in existing()) &&
+          exists(/databases/$(database)/documents/classes/$(existing().classId)) &&
+          get(/databases/$(database)/documents/classes/$(existing().classId)).data.isLocked != true &&
+          get(/databases/$(database)/documents/classes/$(existing().classId)).data.homeroomTeacherUserId == request.auth.uid
+        )
+      );
+    }
+
+    // --- 5. Classes ---
+    match /classes/{classId} {
+      allow get: if isValidId(classId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create: if isValidId(classId) && isValidClass(incoming()) && isLeadership() && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(classId) && isValidClass(incoming()) && incoming().createdBy == existing().createdBy && isLeadership();
+      allow delete: if isValidId(classId) && isLeadership();
+    }
+
+    // --- 5b. Student Weekly Attendance & Comments ---
+    match /student_weekly_records/{recordId} {
+      allow get: if isValidId(recordId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create, update: if isValidId(recordId) && isValidSchoolRecord(incoming()) && (
+        isLeadership() ||
+        (
+          isSchoolMember() &&
+          ('classId' in incoming()) &&
+          exists(/databases/$(database)/documents/classes/$(incoming().classId)) &&
+          get(/databases/$(database)/documents/classes/$(incoming().classId)).data.homeroomTeacherUserId == request.auth.uid
+        )
+      );
+      allow delete: if isValidId(recordId) && isLeadership();
+    }
+
+    // --- 6-7. School Years & Campuses ---
+    match /school_years/{yearId} {
+      allow get: if isValidId(yearId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create, update: if isValidId(yearId) && isValidSchoolRecord(incoming()) && isLeadership();
+      allow delete: if isValidId(yearId) && isAdmin();
+    }
+
+    match /campuses/{campusId} {
+      allow get: if isValidId(campusId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create, update: if isValidId(campusId) && isValidSchoolRecord(incoming()) && isLeadership();
+      allow delete: if isValidId(campusId) && isAdmin();
+    }
+
+    // --- 8. Staff (Shared Single Source of Truth) ---
+    match /staff/{staffId} {
+      allow get: if isValidId(staffId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create: if isValidId(staffId) && isValidStaff(incoming()) && isLeadership() && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(staffId) && isValidStaff(incoming()) && incoming().createdBy == existing().createdBy && isLeadership();
+      allow delete: if isValidId(staffId) && isAdmin();
+    }
+
+    // --- 9-12. Professional Teams ---
+    match /professional_teams/{teamId} {
+      allow get: if isValidId(teamId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create, update: if isValidId(teamId) && isValidSchoolRecord(incoming()) && isPublisher();
+      allow delete: if isValidId(teamId) && isLeadership();
+    }
+
+    match /team_members/{memberId} {
+      allow get: if isValidId(memberId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create, update: if isValidId(memberId) && isValidSchoolRecord(incoming()) && isPublisher();
+      allow delete: if isValidId(memberId) && isLeadership();
+    }
+
+    match /professional_plans/{planId} {
+      allow get: if isValidId(planId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create, update: if isValidId(planId) && isValidSchoolRecord(incoming()) && isPublisher();
+      allow delete: if isValidId(planId) && isLeadership();
+    }
+
+    match /team_meetings/{meetingId} {
+      allow get: if isValidId(meetingId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create, update: if isValidId(meetingId) && isValidSchoolRecord(incoming()) && isPublisher();
+      allow delete: if isValidId(meetingId) && isLeadership();
+    }
+
+    // --- 13-17. Party Committee (Strictly Isolated) ---
+    match /party_committees/{committeeId} {
+      allow get: if isValidId(committeeId) && isPartyMember();
+      allow list: if isPartyMember() && existing().partyScope == 'DANG_BO_TH_HOAINHON';
+      allow create, update: if isValidId(committeeId) && isValidPartyRecord(incoming()) && isPartyLeader();
+      allow delete: if isValidId(committeeId) && isPartyLeader();
+    }
+
+    match /party_branches/{branchId} {
+      allow get: if isValidId(branchId) && isPartyMember();
+      allow list: if isPartyMember() && existing().partyScope == 'DANG_BO_TH_HOAINHON';
+      allow create, update: if isValidId(branchId) && isValidPartyRecord(incoming()) && isPartyLeader();
+      allow delete: if isValidId(branchId) && isPartyLeader();
+    }
+
+    match /party_members/{memberId} {
+      allow get: if isValidId(memberId) && isPartyMember();
+      allow list: if isPartyMember() && existing().partyScope == 'DANG_BO_TH_HOAINHON';
+      allow create, update: if isValidId(memberId) && isValidPartyRecord(incoming()) && isPartyLeader();
+      allow delete: if isValidId(memberId) && isPartyLeader();
+    }
+
+    match /party_meetings/{meetingId} {
+      allow get: if isValidId(meetingId) && isPartyMember();
+      allow list: if isPartyMember() && existing().partyScope == 'DANG_BO_TH_HOAINHON';
+      allow create, update: if isValidId(meetingId) && isValidPartyRecord(incoming()) && isPartyLeader();
+      allow delete: if isValidId(meetingId) && isPartyLeader();
+    }
+
+    match /party_documents/{docId} {
+      allow get: if isValidId(docId) && isPartyMember();
+      allow list: if isPartyMember() && existing().partyScope == 'DANG_BO_TH_HOAINHON';
+      allow create, update: if isValidId(docId) && isValidPartyRecord(incoming()) && isPartyLeader();
+      allow delete: if isValidId(docId) && isPartyLeader();
+    }
+
+    // --- 18-22. Tasks, Assets, Documents, Schedules, Notifications ---
+    match /tasks/{taskId} {
+      allow get: if isValidId(taskId) && (
+        (('domainScope' in existing()) && existing().domainScope == 'party' && isPartyMember()) ||
+        ((!('domainScope' in existing()) || existing().domainScope != 'party') && isSchoolMember())
+      );
+      allow list: if existing().schoolId == 'TH_HOAINHON' && (
+        (('domainScope' in existing()) && existing().domainScope == 'party' && isPartyMember()) ||
+        ((!('domainScope' in existing()) || existing().domainScope != 'party') && isSchoolMember())
+      );
+      allow create: if isValidId(taskId) && isValidSchoolRecord(incoming()) && incoming().createdBy == request.auth.uid && (
+        (('domainScope' in incoming()) && incoming().domainScope == 'party' && isPartyLeader()) ||
+        ((!('domainScope' in incoming()) || incoming().domainScope != 'party') && isPublisher())
+      );
+      allow update: if isValidId(taskId) && isValidSchoolRecord(incoming()) && incoming().createdBy == existing().createdBy && (
+        isPublisher() ||
+        (
+          isSchoolMember() &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['taskStatus', 'progress', 'comments', 'updatedAt', 'updatedBy'])
+        )
+      );
+      allow delete: if isValidId(taskId) && isLeadership();
+    }
+
+    match /assets/{assetId} {
+      allow get: if isValidId(assetId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create, update: if isValidId(assetId) && isValidSchoolRecord(incoming()) && isPublisher();
+      allow delete: if isValidId(assetId) && isLeadership();
+    }
+
+    match /documents/{docId} {
+      allow get: if isValidId(docId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create, update: if isValidId(docId) && isValidSchoolRecord(incoming()) && isPublisher();
+      allow delete: if isValidId(docId) && isLeadership();
+    }
+
+    match /schedules/{scheduleId} {
+      allow get: if isValidId(scheduleId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create: if isValidId(scheduleId) && isValidSchoolRecord(incoming()) && (isPrincipal() || isAdmin());
+      allow update: if isValidId(scheduleId) && isValidSchoolRecord(incoming()) && (
+        isPrincipal() || isAdmin() ||
+        (
+          isSchoolMember() &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['workStatus', 'updatedAt']) &&
+          incoming().workStatus in ['Đã xử lý', 'Chưa xử lý', 'Chờ xử lý'] &&
+          (
+            ('assigneeUserId' in existing() && existing().assigneeUserId == request.auth.uid) ||
+            ('assigneeUserIds' in existing() && existing().assigneeUserIds is list && request.auth.uid in existing().assigneeUserIds) ||
+            !('assigneeUserId' in existing())
+          )
+        )
+      );
+      allow delete: if isValidId(scheduleId) && (isPrincipal() || isAdmin());
+    }
+
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isVerified() && existing().userId == request.auth.uid;
+      allow create: if isValidId(notifId) && isValidSchoolRecord(incoming()) && isPublisher();
+      allow update: if isValidId(notifId) && isValidSchoolRecord(incoming()) && existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'readAt', 'updatedAt']);
+      allow delete: if isValidId(notifId) && isAdmin();
+    }
+
+    // --- 23-27. Notification Center (Announcements & Mandatory Read Receipts) ---
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && (
+        (existing().category == 'party' && isPartyMember()) ||
+        (existing().category != 'party' && isSchoolMember())
+      );
+      allow list: if existing().schoolId == 'TH_HOAINHON' && (
+        (existing().category == 'party' && isPartyMember()) ||
+        (existing().category != 'party' && isSchoolMember())
+      );
+      allow create: if isValidId(announcementId) && isValidAnnouncement(incoming()) && incoming().createdBy == request.auth.uid && (
+        (incoming().category == 'party' && isPartyLeader()) ||
+        (incoming().category != 'party' && isPublisher())
+      );
+      allow update: if isValidId(announcementId) && isValidAnnouncement(incoming()) && incoming().createdBy == existing().createdBy && (incoming().category == existing().category || isAdmin()) && (
+        (incoming().category == 'party' && isPartyLeader()) ||
+        (incoming().category != 'party' && isPublisher())
+      );
+      allow delete: if isValidId(announcementId) && isAdmin();
+    }
+
+    match /announcement_recipients/{recipientId} {
+      allow get: if isValidId(recipientId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create, update: if isValidId(recipientId) && isValidSchoolRecord(incoming()) && isPublisher();
+      allow delete: if isValidId(recipientId) && isLeadership();
+    }
+
+    match /announcement_read_receipts/{receiptId} {
+      allow get: if isValidId(receiptId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create: if isValidId(receiptId) && isSchoolMember() && isValidReadReceipt(incoming());
+      allow update, delete: if false;
+    }
+
+    match /announcement_versions/{versionId} {
+      allow get: if isValidId(versionId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create: if isValidId(versionId) && isValidSchoolRecord(incoming()) && isPublisher();
+      allow update, delete: if false;
+    }
+
+    match /announcement_reminders/{reminderId} {
+      allow get: if isValidId(reminderId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create: if isValidId(reminderId) && isValidSchoolRecord(incoming()) && isPublisher();
+      allow update, delete: if false;
+    }
+
+    // --- 28-34. AI Prompts, Tools, Portal, Audit Logs, Settings, Files ---
+    match /ai_prompts/{promptId} {
+      allow get: if isValidId(promptId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create: if isValidId(promptId) && isValidSchoolRecord(incoming()) && isSchoolMember() && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(promptId) && isValidSchoolRecord(incoming()) && existing().createdBy == request.auth.uid;
+      allow delete: if isValidId(promptId) && (existing().createdBy == request.auth.uid || isAdmin());
+    }
+
+    match /ai_tools/{toolId} {
+      allow get: if isValidId(toolId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create, update, delete: if isValidId(toolId) && isAdmin();
+    }
+
+    match /portal_sources/{sourceId} {
+      allow get: if isValidId(sourceId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create, update, delete: if isValidId(sourceId) && isAdmin();
+    }
+
+    match /portal_documents/{docId} {
+      allow get: if isValidId(docId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create, update: if isValidId(docId) && isValidSchoolRecord(incoming()) && isPublisher();
+      allow delete: if isValidId(docId) && isLeadership();
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isLeadership();
+      allow list: if isLeadership() && existing().schoolId == 'TH_HOAINHON';
+      allow create: if isValidId(logId) && isValidSchoolRecord(incoming()) && isSchoolMember() && incoming().createdBy == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /school_settings/{settingId} {
+      allow get: if isValidId(settingId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create, update: if isValidId(settingId) && isValidSchoolRecord(incoming()) && isAdmin();
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    match /file_metadata/{fileId} {
+      allow get: if isValidId(fileId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create: if isValidId(fileId) && isValidSchoolRecord(incoming()) && isSchoolMember() && incoming().createdBy == request.auth.uid;
+      allow update, delete: if isValidId(fileId) && isLeadership();
+    }
+
+    // --- 35. Activity Photos Gallery ---
+    match /activity_photos/{photoId} {
+      allow get: if isValidId(photoId) && (
+        (existing().category == 'Đảng bộ' && isPartyMember()) ||
+        (existing().category != 'Đảng bộ' && isSchoolMember())
+      );
+      allow list: if existing().schoolId == 'TH_HOAINHON' && (
+        (existing().category == 'Đảng bộ' && isPartyMember()) ||
+        (existing().category != 'Đảng bộ' && isSchoolMember())
+      );
+      allow create: if isValidId(photoId) && isValidActivityPhoto(incoming()) && incoming().createdBy == request.auth.uid && (
+        (incoming().category == 'Đảng bộ' && isPartyLeader()) ||
+        (incoming().category != 'Đảng bộ' && isPublisher())
+      );
+      allow update: if isValidId(photoId) && isValidActivityPhoto(incoming()) && incoming().createdBy == existing().createdBy && (
+        isLeadership() ||
+        (
+          isSchoolMember() &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['views', 'updatedAt']) &&
+          incoming().views == existing().views + 1
+        )
+      );
+      allow delete: if isValidId(photoId) && isLeadership();
+    }
+  }
+}
