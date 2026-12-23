@@ -6389,10 +6389,23 @@ function createExpressApp() {
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json({ limit: "75mb" }));
+  app.use("/api", (req, res, next) => {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+    res.setHeader("Pragma", "no-cache");
+    res.setHeader("Expires", "0");
+    if (req.method === "OPTIONS") {
+      res.setHeader("Allow", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Client-Id");
+      return res.status(204).end();
+    }
+    return next();
+  });
   if (isCloudBlobEnabled()) {
     app.use("/api", async (req, res, next) => {
       try {
-        await hydrateCloudStateIfStale(req.method !== "GET");
+        const mustForceHydrate = req.method !== "GET" || req.path === "/auth/me";
+        await hydrateCloudStateIfStale(mustForceHydrate);
       } catch (err) {
         console.warn("[CloudHydrate] warning:", err instanceof Error ? err.message : err);
       }
@@ -6592,6 +6605,12 @@ function createExpressApp() {
       sessionId: sid,
       suspiciousWarning,
       user: serializeAuthUser(account)
+    });
+  });
+  app.all("/api/auth/login", (_req, res) => {
+    res.setHeader("Allow", "POST, OPTIONS");
+    return res.status(405).json({
+      error: "Ph\u01B0\u01A1ng th\u1EE9c HTTP kh\xF4ng h\u1EE3p l\u1EC7. Vui l\xF2ng g\u1EEDi y\xEAu c\u1EA7u POST /api/auth/login."
     });
   });
   app.get("/api/auth/me", (req, res) => {

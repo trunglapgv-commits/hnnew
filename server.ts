@@ -1340,11 +1340,26 @@ function createExpressApp(): express.Express {
   app.disable('x-powered-by');
   app.use(express.json({ limit: '75mb' }));
 
+  // Prevent stale CDN/browser caching on API endpoints and cleanly handle CORS preflight OPTIONS
+  app.use('/api', (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    if (req.method === 'OPTIONS') {
+      res.setHeader('Allow', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Client-Id');
+      return res.status(204).end();
+    }
+    return next();
+  });
+
   // Cloud hydration middleware for Vercel Serverless (always sync fresh state from Private Blob)
   if (isCloudBlobEnabled()) {
     app.use('/api', async (req, res, next) => {
       try {
-        await hydrateCloudStateIfStale(req.method !== 'GET');
+        const mustForceHydrate = req.method !== 'GET' || req.path === '/auth/me';
+        await hydrateCloudStateIfStale(mustForceHydrate);
       } catch (err) {
         console.warn('[CloudHydrate] warning:', err instanceof Error ? err.message : err);
       }
@@ -1580,6 +1595,13 @@ function createExpressApp(): express.Express {
       sessionId: sid,
       suspiciousWarning,
       user: serializeAuthUser(account),
+    });
+  });
+
+  app.all('/api/auth/login', (_req, res) => {
+    res.setHeader('Allow', 'POST, OPTIONS');
+    return res.status(405).json({
+      error: 'Phương thức HTTP không hợp lệ. Vui lòng gửi yêu cầu POST /api/auth/login.',
     });
   });
 
