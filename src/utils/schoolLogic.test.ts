@@ -1,18 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_ADMIN_PASSWORD,
+  DEFAULT_ADMIN_USERNAME,
+  DEFAULT_LEARNING_MATERIAL_CATEGORIES,
+  DEFAULT_STAFF_PASSWORD,
+  announcementMatchesCategory,
+  autoDetectHomeroomColumns,
+  autoDetectStudentColumns,
   buildSchoolWeeksList,
   buildWeeklyScheduleGrid,
+  canUserAccessLearningMaterial,
   canUserEditClassRoster,
+  canUserManageLearningMaterial,
   canUserManageWeeklyTracking,
   canUserUpdateWeeklyScheduleStatus,
+  classifyDemoAndOfficialAccounts,
   computeAggregateReadStats,
   computeAnnouncementReadStats,
+  computeAuditDashboardStats,
   computeBellNotifications,
+  computeEquipmentReportStats,
+  computePartyOverviewStats,
   computeSystemOverviewStats,
   computeWeeklyAttendanceSummary,
+  ensureNguyenDucDuDualRoles,
+  extractGoogleSheetId,
   filterAnnouncementsBySection,
   findDuplicateStudent,
+  findLoginAccount,
   formatFileSize,
   formatStructuredNotification,
   formatVietnameseDayDate,
@@ -22,23 +38,40 @@ import {
   getVisibleClassesForUser,
   getVisibleStudentsForUser,
   inferRolesFromStaff,
+  initializeOfficialCampusesAndClasses,
+  isAdminAccount,
   isSafeExternalUrl,
   isSafeImageUrl,
+  maskCccd,
+  matchesVietnameseSearch,
+  normalizePartyPositions,
   parseClassStudentsExcelRows,
+  parseCsvToRecords,
+  parseSchoolStudentsExcelRows,
   parseStaffExcelRows,
   parseStaffJsonData,
   parseWeeklyScheduleExcelRows,
+  previewHomeroomImportRows,
+  previewStudentImportRows,
   removeCampusAndReassign,
   resolveModuleNotificationCategory,
+  resolvePartyPermissions,
   resolvePermissions,
   resolveTaskDomainScope,
+  sanitizeAuditText,
+  scopePartyDataForUser,
   scopeSchoolStateForAccess,
+  suggestInitialPartyLeadership,
   summarizeWeeklySchedule,
+  syncPartyMembersWithStaff,
   syncUsersWithStaff,
   validateCampusName,
+  validateCccd,
   validatePasswordChange,
   validateReadReceiptSubmission,
+  validateSuperAdminProtection,
 } from './schoolLogic';
+import { createInitialSchoolData } from '../data/initialData';
 import type {
   Announcement,
   AnnouncementReadReceipt,
@@ -1508,6 +1541,7 @@ test('validatePasswordChange and scopeSchoolStateForAccess enforce password & Pa
       partyMeetings: [],
       tasks: [],
       assets: [],
+      equipmentReports: [],
       documents: [],
       schedules: [],
       activityPhotos: [
@@ -1572,12 +1606,18 @@ test('Dispatch & Gallery RBAC enforces exact role permissions and safe formattin
     isPartyMember,
   });
 
+  // Principal alone has school/professional permissions, NOT automatic Party management
   const principal = resolvePermissions(mkUser(['principal'], true));
   assert.equal(principal.canPushDispatch, true);
   assert.equal(principal.canPublishCategory('school'), true);
   assert.equal(principal.canPublishCategory('professional'), true);
-  assert.equal(principal.canPublishCategory('party'), true);
-  assert.equal(principal.canManageGalleryCategory('Đảng bộ'), true);
+  assert.equal(principal.canPublishCategory('party'), false);
+  assert.equal(principal.canManageGalleryCategory('Đảng bộ'), false);
+
+  // Principal who is ALSO explicitly appointed Party Secretary can publish Party notices & gallery
+  const principalPartySec = resolvePermissions(mkUser(['principal', 'party_secretary'], true));
+  assert.equal(principalPartySec.canPublishCategory('party'), true);
+  assert.equal(principalPartySec.canManageGalleryCategory('Đảng bộ'), true);
 
   const teamLeader = resolvePermissions(mkUser(['team_leader', 'teacher'], false));
   assert.equal(teamLeader.canPushDispatch, true);
@@ -1613,6 +1653,728 @@ test('Dispatch & Gallery RBAC enforces exact role permissions and safe formattin
   assert.equal(isSafeImageUrl('/api/files/gallery/../secret'), false);
   assert.equal(formatFileSize(2048), '2.0 KB');
 });
+
+test('Official 112-staff directory and Hoainhon2026@ login rules resolve admin and every staff email', () => {
+  assert.equal(DEFAULT_ADMIN_USERNAME, 'admin');
+  assert.equal(DEFAULT_ADMIN_PASSWORD, 'Hoainhon2026@');
+  assert.equal(DEFAULT_STAFF_PASSWORD, 'Hoainhon2026@');
+
+  const initial = createInitialSchoolData();
+  assert.equal(initial.staff.length, 112);
+  assert.equal(initial.users.length, 112);
+
+  // Admin logs in via 'admin' (case-insensitive) or linked email
+  const adminByUsername = findLoginAccount(initial.users, 'admin');
+  assert.ok(adminByUsername);
+  assert.equal(adminByUsername.uid, 'u-admin');
+  assert.equal(isAdminAccount(adminByUsername), true);
+  assert.equal(findLoginAccount(initial.users, 'ADMIN')?.uid, 'u-admin');
+  assert.equal(findLoginAccount(initial.users, 'trunglapgv@gmail.com')?.uid, 'u-admin');
+
+  // Every single staff member has an active login account matching their Email
+  const seenEmails = new Set<string>();
+  for (const st of initial.staff) {
+    const emailNorm = st.email.trim().toLowerCase();
+    assert.ok(emailNorm, `Missing email for ${st.fullName}`);
+    assert.equal(seenEmails.has(emailNorm), false, `Duplicate email ${emailNorm}`);
+    seenEmails.add(emailNorm);
+
+    const found = findLoginAccount(initial.users, emailNorm);
+    assert.ok(found, `No login account found for ${st.fullName} (${emailNorm})`);
+    assert.equal(found.status, 'active');
+    if (found.uid !== 'u-admin') {
+      assert.equal(found.username, emailNorm);
+    }
+  }
+
+  // Verify specific leadership accounts from the official list
+  const principal = findLoginAccount(initial.users, 'ducdutqb1@gmail.com');
+  assert.ok(principal);
+  assert.equal(principal.fullName, 'Nguyễn Đức Dư');
+  assert.ok(principal.roles.includes('principal'));
+
+  const vp = findLoginAccount(initial.users, 'tamthht2@gmail.com');
+  assert.ok(vp);
+  assert.equal(vp.fullName, 'Nguyễn Thị Tâm');
+  assert.ok(vp.roles.includes('vice_principal'));
+  assert.equal(vp.isPartyMember, true);
+
+  // Verify official Excel header compatibility in parseStaffExcelRows
+  const parsed = parseStaffExcelRows(
+    [
+      {
+        'Mã cán bộ': 'TEST-01',
+        'Họ và tên': 'Nguyễn Văn Kiểm Thử',
+        'Số điện thoại cán bộ': '0912345678',
+        'Tên tổ bộ môn': 'Tổ 3',
+        'Ngày sinh': '13-06-1986',
+        'Tên môn dạy chính': 'Tin học',
+        'Giới tính': 'Nam',
+        'Ngày vào trường': '30-08-2026',
+        'Chưc vụ': 'Giáo viên, quản trị hệ thống',
+        'Địa chỉ email': 'test.teacher@gmail.com',
+        'Vị trí việc làm': 'Giáo viên',
+        'Ngày vào đảng': '14-09-2014',
+      },
+    ],
+    {
+      teams: initial.teams,
+      existingStaff: [],
+      schoolYear: '2026-2027',
+    }
+  );
+  assert.equal(parsed.items.length, 1);
+  assert.equal(parsed.items[0].staffCode, 'TEST-01');
+  assert.equal(parsed.items[0].email, 'test.teacher@gmail.com');
+  assert.equal(parsed.items[0].teamId, 'team-3');
+  assert.equal(parsed.items[0].isPartyMember, true);
+  assert.ok(inferRolesFromStaff(parsed.items[0]).includes('system_admin'));
+});
+
+test('3 campuses & 54 official classes initialize idempotently with zero duplicates on re-run', () => {
+  const initial = createInitialSchoolData();
+  assert.equal(initial.campuses.length, 3);
+  assert.equal(initial.classes.length, 54);
+  assert.equal(initial.classes.filter((c) => c.campusId === 'cp-main').length, 24);
+  assert.equal(initial.classes.filter((c) => c.campusId === 'cp-ph1').length, 12);
+  assert.equal(initial.classes.filter((c) => c.campusId === 'cp-ph2').length, 18);
+
+  // Re-running initialization must not add any duplicate campus or class
+  const rerun = initializeOfficialCampusesAndClasses({
+    existingCampuses: initial.campuses,
+    existingClasses: initial.classes,
+    schoolYear: '2026-2027',
+    actorUid: 'u-admin',
+  });
+  assert.equal(rerun.addedCampuses, 0);
+  assert.equal(rerun.addedClasses, 0);
+  assert.equal(rerun.skippedClasses, 54);
+  assert.equal(rerun.classes.length, 54);
+
+  // Starting from empty arrays initializes all 3 campuses & 54 classes cleanly
+  const fromScratch = initializeOfficialCampusesAndClasses({
+    existingCampuses: [],
+    existingClasses: [],
+    schoolYear: '2026-2027',
+    actorUid: 'u-admin',
+  });
+  assert.equal(fromScratch.addedCampuses, 3);
+  assert.equal(fromScratch.addedClasses, 54);
+  assert.equal(fromScratch.campuses.length, 3);
+  assert.equal(fromScratch.classes.length, 54);
+});
+
+test('parseSchoolStudentsExcelRows routes multi-class CSDL Ngành rows accurately across campuses', () => {
+  const initial = createInitialSchoolData();
+  const parsed = parseSchoolStudentsExcelRows(
+    [
+      {
+        'Mã học sinh': '0520190001',
+        'Họ tên': 'Nguyễn Minh Khôi',
+        'Ngày sinh': '12/05/2019',
+        'Giới tính': 'Nam',
+        'Mã lớp': '1A1',
+        'Họ tên cha': 'Nguyễn Văn A',
+        'Số điện thoại': '0911111111',
+      },
+      {
+        'Mã học sinh': '0520170002',
+        'Họ tên': 'Trần Ngọc Diệp',
+        'Ngày sinh': '22/08/2017',
+        'Giới tính': 'Nữ',
+        'Mã lớp': '3B2',
+        'Họ tên mẹ': 'Lê Thị B',
+        'Số điện thoại': '0922222222',
+      },
+      {
+        'Mã học sinh': '0520150003',
+        'Họ tên': 'Phạm Gia Huy',
+        'Ngày sinh': '05/03/2015',
+        'Giới tính': 'Nam',
+        'Mã lớp': '5C4',
+        'Số điện thoại': '0933333333',
+      },
+      {
+        'Mã học sinh': '0520150004',
+        'Họ tên': 'Học sinh lớp lạ',
+        'Ngày sinh': '01/01/2015',
+        'Mã lớp': '9Z9',
+      },
+    ],
+    initial.classes,
+    null,
+    '2026-2027'
+  );
+  assert.equal(parsed.items.length, 3);
+  assert.equal(parsed.skipped, 1);
+  assert.deepEqual(parsed.unmatchedClasses, ['9Z9']);
+  assert.equal(parsed.items[0].campusId, 'cp-main');
+  assert.equal(parsed.items[0].className, '1A1');
+  assert.equal(parsed.items[1].campusId, 'cp-ph1');
+  assert.equal(parsed.items[1].className, '3B2');
+  assert.equal(parsed.items[2].campusId, 'cp-ph2');
+  assert.equal(parsed.items[2].className, '5C4');
+});
+
+test('5-stage equipment defect stats, 5-area multi-department notices, and audit text redaction work accurately', () => {
+  const stats = computeEquipmentReportStats([
+    {
+      id: 'er-1',
+      reportCode: 'CSVC-01',
+      equipmentName: 'Quạt trần',
+      campusId: 'cp-main',
+      campusName: 'Điểm trường chính',
+      roomOrClass: 'Lớp 1A1',
+      description: 'Không quay',
+      reportedDate: '2026-12-20',
+      priority: 'Cao',
+      reportStatus: 'Mới báo hỏng',
+      reportedByUid: 'u3',
+      reportedByName: 'Lê Hoàng Nam',
+      assignedDepartment: 'Bộ phận Cơ sở vật chất',
+      statusHistory: [],
+      schoolYear: '2026-2027',
+      schoolId: 'TH_HOAINHON',
+      status: 'active',
+      createdBy: 'u3',
+      createdAt: '2026-12-20T08:00:00Z',
+    },
+    {
+      id: 'er-2',
+      reportCode: 'CSVC-02',
+      equipmentName: 'Máy chiếu',
+      campusId: 'cp-ph1',
+      campusName: 'Phân hiệu 1',
+      roomOrClass: 'Lớp 3B1',
+      description: 'Mờ bóng đèn',
+      reportedDate: '2026-12-19',
+      priority: 'Khẩn',
+      reportStatus: 'Đề xuất thay thế',
+      reportedByUid: 'u2',
+      reportedByName: 'Trần Thị Hoa',
+      assignedDepartment: 'Bộ phận Cơ sở vật chất',
+      statusHistory: [],
+      schoolYear: '2026-2027',
+      schoolId: 'TH_HOAINHON',
+      status: 'active',
+      createdBy: 'u2',
+      createdAt: '2026-12-19T08:00:00Z',
+    },
+    {
+      id: 'er-3',
+      reportCode: 'CSVC-03',
+      equipmentName: 'Bảng từ',
+      campusId: 'cp-ph2',
+      campusName: 'Phân hiệu 2',
+      roomOrClass: 'Lớp 5C1',
+      description: 'Đã thay mới',
+      reportedDate: '2026-12-18',
+      priority: 'Bình thường',
+      reportStatus: 'Đã sửa xong',
+      reportedByUid: 'u3',
+      reportedByName: 'Lê Hoàng Nam',
+      assignedDepartment: 'Bộ phận Cơ sở vật chất',
+      statusHistory: [],
+      schoolYear: '2026-2027',
+      schoolId: 'TH_HOAINHON',
+      status: 'active',
+      createdBy: 'u3',
+      createdAt: '2026-12-18T08:00:00Z',
+    },
+  ]);
+  assert.equal(stats.total, 3);
+  assert.equal(stats.newlyReported, 1);
+  assert.equal(stats.replaceProposed, 1);
+  assert.equal(stats.repaired, 1);
+  assert.equal(stats.openCount, 2);
+
+  // Multi-department announcement distribution (school + union)
+  const multiDeptAnn: Announcement = {
+    ...sampleAnnouncement,
+    id: 'ann-union-1',
+    category: 'union',
+    additionalCategories: ['school'],
+    title: 'Thông báo tổ chức Hội thi văn nghệ Công đoàn',
+  };
+  assert.equal(announcementMatchesCategory(multiDeptAnn, 'union'), true);
+  assert.equal(announcementMatchesCategory(multiDeptAnn, 'school'), true);
+  assert.equal(announcementMatchesCategory(multiDeptAnn, 'party'), false);
+
+  const bell = computeBellNotifications([multiDeptAnn], sampleUsers, [], sampleUsers[2]);
+  assert.equal(bell.byDepartment.union.totalCount, 1);
+  assert.equal(bell.byDepartment.school.totalCount, 1);
+
+  // Union leader permissions
+  const unionLeaderPerms = resolvePermissions({ ...sampleUsers[2], roles: ['union_leader'] });
+  assert.equal(unionLeaderPerms.canPublishCategory('union'), true);
+  assert.equal(unionLeaderPerms.canPublishCategory('party'), false);
+  assert.equal(unionLeaderPerms.canManageBackups, false);
+
+  // Audit secret redaction
+  const redacted = sanitizeAuditText(
+    'Login error password=Hoainhon2026@ Authorization: Bearer eyJhbGci.12345 key=AIzaSyAbCdEfGhIjKlMnOpQrStUvWxYz1234'
+  );
+  assert.equal(redacted.includes('Hoainhon2026@'), false);
+  assert.equal(redacted.includes('eyJhbGci'), false);
+  assert.equal(redacted.includes('AIzaSyAbCdEfGh'), false);
+});
+
+test('Party Committee sync links real staff by unique staffId without duplication and keeps positions independent', () => {
+  const seed = createInitialSchoolData();
+  const realPartyStaffCount = seed.staff.filter((s) => s.isPartyMember).length;
+  assert.ok(realPartyStaffCount >= 25, 'Should sync all real party staff from OFFICIAL_STAFF_2026_2027');
+  assert.equal(seed.partyMembers.length, realPartyStaffCount);
+
+  // Changing professional position does NOT alter independent Party positions
+  const target = seed.partyMembers[0];
+  target.partyPositions = ['Ủy viên Đảng bộ', 'Bí thư Chi bộ'];
+  target.partyPosition = 'Ủy viên Đảng bộ, Bí thư Chi bộ';
+
+  const updatedStaff = seed.staff.map((s) =>
+    s.id === target.staffId ? { ...s, position: 'Phó Hiệu trưởng' } : s
+  );
+  const resync = syncPartyMembersWithStaff({
+    staff: updatedStaff,
+    existingPartyMembers: seed.partyMembers,
+    partyBranches: seed.partyBranches,
+  });
+  assert.equal(resync.createdCount, 0);
+  const afterTarget = resync.partyMembers.find((m) => m.staffId === target.staffId)!;
+  assert.deepEqual(normalizePartyPositions(afterTarget), ['Ủy viên Đảng bộ', 'Bí thư Chi bộ']);
+
+  // Stats & non-binding initial leadership suggestions
+  const stats = computePartyOverviewStats(resync.partyMembers, seed.partyBranches);
+  assert.equal(stats.totalMembers, realPartyStaffCount);
+  assert.equal(stats.activeBranchesCount, 3);
+  assert.ok(stats.committeeLeadersCount >= 1);
+
+  const suggestions = suggestInitialPartyLeadership(updatedStaff, resync.partyMembers);
+  assert.ok(suggestions.principalStaff);
+});
+
+test('Party CCCD validation, masking, and 7-role branch-isolated RBAC enforce strict security', () => {
+  assert.equal(maskCccd('052088001234'), '********1234');
+  assert.equal(maskCccd(''), 'Chưa cập nhật');
+  assert.equal(validateCccd('052088001234').ok, true);
+  assert.equal(validateCccd('abc123').ok, false);
+
+  const seed = createInitialSchoolData();
+  const br1Member = seed.partyMembers.find((m) => m.branchId === 'pb-1')!;
+  const br2Member = seed.partyMembers.find((m) => m.branchId === 'pb-2')!;
+  assert.ok(br1Member && br2Member);
+
+  // Branch 1 Secretary: can manage pb-1, STRICTLY blocked from pb-2
+  const br1SecUser: UserProfile = {
+    ...sampleUsers[1],
+    uid: 'u-br1-sec',
+    staffId: br1Member.staffId,
+    fullName: br1Member.fullName,
+    roles: ['branch_secretary', 'teacher'],
+    isPartyMember: true,
+  };
+  const br1Perms = resolvePartyPermissions(br1SecUser, seed.partyMembers, seed.partyBranches);
+  assert.equal(br1Perms.partyRoleLevel, 'branch_secretary');
+  assert.equal(br1Perms.canEditBranch('pb-1'), true);
+  assert.equal(br1Perms.canEditBranch('pb-2'), false);
+  assert.equal(br1Perms.canEditMember(br1Member), true);
+  assert.equal(br1Perms.canEditMember(br2Member), false);
+  assert.equal(br1Perms.canViewFullCccd('pb-1'), true);
+  assert.equal(br1Perms.canViewFullCccd('pb-2'), false);
+  assert.equal(br1Perms.canExportFullCccd, false);
+
+  // Scope check: encrypted CCCD is NEVER sent and pb-2 internal notes are redacted for pb-1 secretary
+  br1Member.cccdEncrypted = 'enc:v1:secret1';
+  br2Member.cccdEncrypted = 'enc:v1:secret2';
+  br2Member.notes = 'Ghi chú nội bộ Chi bộ 2';
+  const scopedForBr1 = scopePartyDataForUser({
+    state: seed,
+    user: br1SecUser,
+    canAccessParty: true,
+  });
+  const scopedM1 = scopedForBr1.partyMembers.find((m) => m.id === br1Member.id)!;
+  const scopedM2 = scopedForBr1.partyMembers.find((m) => m.id === br2Member.id)!;
+  assert.equal('cccdEncrypted' in scopedM1, false);
+  assert.equal('cccdEncrypted' in scopedM2, false);
+  assert.equal(scopedM2.notes, undefined);
+  assert.equal(scopedM2.cccdMasked, '********');
+
+  // Party Secretary has full access
+  const secPerms = resolvePartyPermissions(
+    { ...sampleUsers[0], roles: ['party_secretary'] },
+    seed.partyMembers,
+    seed.partyBranches
+  );
+  assert.equal(secPerms.canManagePartyStructure, true);
+  assert.equal(secPerms.canExportFullCccd, true);
+  assert.equal(secPerms.canEditBranch('pb-2'), true);
+});
+
+test('SUPER ADMIN protection prevents locking or stripping the last active SUPER ADMIN', () => {
+  const users: UserProfile[] = [
+    { ...sampleUsers[0], uid: 'u-admin', roles: ['system_admin'], status: 'active' },
+    { ...sampleUsers[2], uid: 'u-teacher', roles: ['teacher'], status: 'active' },
+  ];
+
+  const stripLast = validateSuperAdminProtection({
+    users,
+    targetUid: 'u-admin',
+    nextRoles: ['teacher'],
+    nextStatus: 'active',
+  });
+  assert.equal(stripLast.ok, false);
+
+  const lockLast = validateSuperAdminProtection({
+    users,
+    targetUid: 'u-admin',
+    nextRoles: ['system_admin'],
+    nextStatus: 'inactive',
+  });
+  assert.equal(lockLast.ok, false);
+
+  // When a second active SUPER ADMIN exists, modifying the first is allowed
+  const withTwoAdmins: UserProfile[] = [
+    ...users,
+    { ...sampleUsers[1], uid: 'u-admin-2', roles: ['system_admin'], status: 'active' },
+  ];
+  assert.equal(
+    validateSuperAdminProtection({
+      users: withTwoAdmins,
+      targetUid: 'u-admin',
+      nextRoles: ['teacher'],
+      nextStatus: 'active',
+    }).ok,
+    true
+  );
+  assert.equal(
+    validateSuperAdminProtection({
+      users: withTwoAdmins,
+      targetUid: 'u-admin',
+      nextRoles: ['system_admin'],
+      nextStatus: 'inactive',
+    }).ok,
+    true
+  );
+});
+
+test('Professional title does not auto-grant Party/System Admin and customPermissions apply cleanly', () => {
+  const principalOnly: UserProfile = {
+    ...sampleUsers[0],
+    roles: ['principal'],
+    isPartyMember: false,
+  };
+  const principalPerms = resolvePermissions(principalOnly);
+  assert.equal(principalPerms.isLeadership, true);
+  assert.equal(principalPerms.isAdmin, false);
+  assert.equal(principalPerms.canManageUsers, false);
+  assert.equal(principalPerms.canManageParty, false);
+  assert.equal(principalPerms.canAccessParty, false);
+
+  // Explicit per-user customPermissions grant scoped capabilities without changing code
+  const delegatedTeacher: UserProfile = {
+    ...sampleUsers[2],
+    roles: ['teacher'],
+    customPermissions: {
+      audit_logs: ['view', 'export'],
+      backups: ['manage', 'restore'],
+      staff: ['delete'],
+    },
+  };
+  const customPerms = resolvePermissions(delegatedTeacher);
+  assert.equal(customPerms.canViewAuditLogs, true);
+  assert.equal(customPerms.canExportAuditLogs, true);
+  assert.equal(customPerms.canManageBackups, true);
+  assert.equal(customPerms.canDeleteRecords, true);
+  assert.equal(customPerms.canManageUsers, false);
+});
+
+test('Audit dashboard stats accurately aggregate daily, login, edit, delete, and admin actions', () => {
+  const nowIso = new Date().toISOString();
+  const oldIso = '2025-01-01T08:00:00.000Z';
+  const stats = computeAuditDashboardStats([
+    {
+      id: 'l1',
+      actorUid: 'u-admin',
+      actorName: 'Admin',
+      actorEmail: 'admin@hoainhon.edu.vn',
+      actorRole: 'system_admin',
+      actionType: 'auth_login',
+      action: 'Đăng nhập thành công',
+      module: 'auth',
+      targetType: 'user',
+      targetId: 'u-admin',
+      detail: 'Đăng nhập thành công',
+      result: 'success',
+      createdAt: nowIso,
+      schoolId: 'TH_HOAINHON',
+      status: 'immutable',
+      createdBy: 'u-admin',
+    },
+    {
+      id: 'l2',
+      actorUid: 'u-admin',
+      actorName: 'Admin',
+      actorEmail: 'admin@hoainhon.edu.vn',
+      actorRole: 'system_admin',
+      actionType: 'update_permissions',
+      action: 'Cập nhật phân quyền tài khoản',
+      module: 'admin',
+      targetType: 'user',
+      targetId: 'u2',
+      detail: 'Cập nhật ma trận quyền',
+      result: 'success',
+      createdAt: nowIso,
+      schoolId: 'TH_HOAINHON',
+      status: 'immutable',
+      createdBy: 'u-admin',
+    },
+    {
+      id: 'l3',
+      actorUid: 'u-admin',
+      actorName: 'Admin',
+      actorEmail: 'admin@hoainhon.edu.vn',
+      actorRole: 'system_admin',
+      actionType: 'auth_login_failed',
+      action: 'Đăng nhập thất bại',
+      module: 'auth',
+      targetType: 'user',
+      targetId: 'u2',
+      detail: 'Sai mật khẩu',
+      result: 'failed',
+      createdAt: oldIso,
+      schoolId: 'TH_HOAINHON',
+      status: 'immutable',
+      createdBy: 'u-admin',
+    },
+    {
+      id: 'l4',
+      actorUid: 'u-admin',
+      actorName: 'Admin',
+      actorEmail: 'admin@hoainhon.edu.vn',
+      actorRole: 'system_admin',
+      actionType: 'delete_campus',
+      action: 'Xóa điểm trường',
+      module: 'admin',
+      targetType: 'campus',
+      targetId: 'cp-3',
+      detail: 'Xóa điểm trường',
+      result: 'success',
+      createdAt: oldIso,
+      schoolId: 'TH_HOAINHON',
+      status: 'immutable',
+      createdBy: 'u-admin',
+    },
+  ]);
+
+  assert.equal(stats.total, 4);
+  assert.equal(stats.todayCount, 2);
+  assert.equal(stats.loginSuccessCount, 1);
+  assert.equal(stats.loginFailedCount, 1);
+  assert.equal(stats.editCount, 1);
+  assert.equal(stats.deleteCount, 1);
+  assert.equal(stats.adminActionsCount, 1);
+});
+
+test('Google Sheets ID extraction, CSV parsing, and Homeroom Excel/Sheets preview validate against official staff', () => {
+  assert.equal(
+    extractGoogleSheetId('https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit#gid=0'),
+    '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms'
+  );
+  assert.equal(extractGoogleSheetId('not-a-valid-id'), null);
+
+  const csv = 'Năm học,Khối,Lớp,Mã giáo viên,Họ và tên GVCN,Sĩ số,Ghi chú\n2026-2027,1,1A2,st-001,"Trần Thị Ngọc Anh",32,"GVCN chính"\n2026-2027,1,1A3,,Giáo viên không tồn tại,30,\n';
+  const parsed = parseCsvToRecords(csv);
+  assert.equal(parsed.headers.length, 7);
+  assert.equal(parsed.rows.length, 2);
+
+  const map = autoDetectHomeroomColumns(parsed.headers);
+  assert.equal(map.className, 'Lớp');
+  assert.equal(map.teacherName, 'Họ và tên GVCN');
+
+  const seed = createInitialSchoolData();
+  const preview = previewHomeroomImportRows({
+    rows: parsed.rows,
+    mapping: map,
+    classes: seed.classes,
+    staff: seed.staff,
+    users: seed.users,
+    defaultSchoolYear: '2026-2027',
+  });
+  assert.equal(preview.summary.validUpdate, 1);
+  assert.equal(preview.summary.invalid, 1);
+});
+
+test('Controlled Student Import detects duplicates by code and identity without auto-transferring classes', () => {
+  const seed = createInitialSchoolData();
+  const existing = seed.students[0];
+  const headers = ['Mã học sinh', 'Họ và tên', 'Ngày sinh', 'Giới tính', 'Khối', 'Lớp', 'Họ tên cha/mẹ', 'SĐT'];
+  const map = autoDetectStudentColumns(headers);
+  assert.equal(map.studentCode, 'Mã học sinh');
+  assert.equal(map.fullName, 'Họ và tên');
+  assert.equal(map.className, 'Lớp');
+
+  const preview = previewStudentImportRows({
+    rows: [
+      {
+        'Mã học sinh': existing.studentCode,
+        'Họ và tên': existing.fullName,
+        'Ngày sinh': existing.dob,
+        'Giới tính': existing.gender,
+        Khối: '2',
+        Lớp: '2A1',
+        'Họ tên cha/mẹ': existing.parentName,
+        SĐT: existing.parentPhone,
+      },
+      {
+        'Mã học sinh': '',
+        'Họ và tên': 'Nguyễn Học Sinh Mới',
+        'Ngày sinh': '15/03/2019',
+        'Giới tính': 'Nam',
+        Khối: '1',
+        Lớp: '1A1',
+        'Họ tên cha/mẹ': 'Nguyễn Văn B',
+        SĐT: '0911222333',
+      },
+    ],
+    mapping: map,
+    existingStudents: seed.students,
+    classes: seed.classes,
+    defaultSchoolYear: '2026-2027',
+    allowClassTransfer: false,
+  });
+
+  assert.equal(preview.summary.validNew, 1);
+  assert.equal(preview.summary.duplicateCode, 1);
+  assert.equal(preview.summary.classChangedCount, 1);
+  assert.ok(preview.items[0].reason.includes('GIỮ NGUYÊN LỚP'));
+});
+
+test('Learning Materials RBAC & 16 default categories enforce owner/team/leadership boundaries', () => {
+  assert.equal(DEFAULT_LEARNING_MATERIAL_CATEGORIES.length, 16);
+  const teacherA: UserProfile = {
+    ...sampleUsers[2],
+    uid: 'u-ta',
+    department: 'TỔ CHUYÊN MÔN 1',
+    roles: ['teacher'],
+  };
+  const teacherB: UserProfile = {
+    ...sampleUsers[2],
+    uid: 'u-tb',
+    department: 'TỔ CHUYÊN MÔN 2',
+    roles: ['teacher'],
+  };
+  const leader1: UserProfile = {
+    ...sampleUsers[1],
+    uid: 'u-tl1',
+    department: 'TỔ CHUYÊN MÔN 1',
+    roles: ['team_leader', 'teacher'],
+  };
+
+  const teamMat = {
+    id: 'mat-1',
+    title: 'Giáo án Tổ 1',
+    description: '',
+    category: 'Giáo án',
+    subject: 'Toán',
+    grade: 'Khối 1',
+    schoolYear: '2026-2027',
+    teamName: 'TỔ CHUYÊN MÔN 1',
+    accessScope: 'team_only' as const,
+    fileName: 'giao-an.pdf',
+    mimeType: 'application/pdf',
+    ext: '.pdf',
+    sizeBytes: 1024,
+    storageKey: 'mat-1-v1.pdf',
+    checksumSha256: 'abc',
+    uploadedByUid: 'u-ta',
+    uploadedByName: 'GV A',
+    uploadedAt: new Date().toISOString(),
+    version: 1,
+    downloadCount: 0,
+    status: 'active' as const,
+    schoolId: 'TH_HOAINHON',
+  };
+
+  assert.equal(canUserAccessLearningMaterial(teacherA, teamMat, resolvePermissions(teacherA)), true);
+  assert.equal(canUserAccessLearningMaterial(teacherB, teamMat, resolvePermissions(teacherB)), false);
+  assert.equal(canUserManageLearningMaterial(teacherB, teamMat, resolvePermissions(teacherB)), false);
+  assert.equal(canUserManageLearningMaterial(leader1, teamMat, resolvePermissions(leader1)), true);
+});
+
+test('Demo account multi-signal classifier separates official staff, confirmed demos, and unclassified accounts', () => {
+  const seed = createInitialSchoolData();
+  const officialIds = new Set(seed.staff.map((s) => s.id));
+  const officialEmails = new Set(seed.staff.map((s) => s.email.trim().toLowerCase()));
+
+  const demoUser: UserProfile = {
+    ...sampleUsers[2],
+    uid: 'u-demo-01',
+    staffId: undefined,
+    fullName: 'Tài khoản Demo Thử nghiệm',
+    email: 'demo1@hoainhon.edu.vn',
+    roles: ['teacher'],
+    status: 'active',
+  };
+  const unknownUser: UserProfile = {
+    ...sampleUsers[2],
+    uid: 'u-ext-01',
+    staffId: undefined,
+    fullName: 'Nguyễn Văn Chưa Rõ',
+    email: 'nguyenvanchuaro@gmail.com',
+    roles: ['teacher'],
+    status: 'active',
+  };
+
+  const report = classifyDemoAndOfficialAccounts({
+    users: [...seed.users, demoUser, unknownUser],
+    staff: seed.staff,
+    officialStaffIds: officialIds,
+    officialStaffEmails: officialEmails,
+    state: seed,
+  });
+
+  assert.equal(report.counts.official, seed.users.length);
+  assert.equal(report.counts.confirmedDemo, 1);
+  assert.equal(report.counts.unclassified, 1);
+});
+
+test('Nguyễn Đức Dư (st-012) dual independent positions (Hiệu trưởng + Bí thư Đảng bộ) without system_admin escalation', () => {
+  const seed = createInitialSchoolData();
+  const res = ensureNguyenDucDuDualRoles(seed);
+  const st = res.state.staff.find((s) => s.id === 'st-012')!;
+  const pm = res.state.partyMembers.find((m) => m.staffId === 'st-012')!;
+  const u = res.state.users.find((x) => x.staffId === 'st-012')!;
+
+  assert.equal(st.fullName, 'Nguyễn Đức Dư');
+  assert.equal(st.position, 'Hiệu trưởng');
+  assert.equal(st.isPartyMember, true);
+  assert.ok(pm);
+  assert.ok(pm.partyPositions?.includes('Bí thư Đảng bộ'));
+  assert.equal(res.state.partyCommittee.secretaryStaffId, 'st-012');
+  assert.equal(res.state.partyCommittee.secretaryName, 'Nguyễn Đức Dư');
+
+  // Linked account has Principal + Party Secretary permissions, NEVER auto-granted system_admin!
+  assert.equal(u.roles.includes('principal'), true);
+  assert.equal(u.roles.includes('party_secretary'), true);
+  assert.equal(u.roles.includes('system_admin'), false);
+
+  const perms = resolvePermissions(u);
+  assert.equal(perms.isLeadership, true);
+  assert.equal(perms.isPrincipal, true);
+  assert.equal(perms.canAccessParty, true);
+  assert.equal(perms.canManageParty, true);
+  assert.equal(perms.isAdmin, false);
+  assert.equal(perms.canManageUsers, false);
+
+  const partyPerms = resolvePartyPermissions(u, res.state.partyMembers, res.state.partyBranches);
+  assert.equal(partyPerms.canManagePartyStructure, true);
+  assert.equal(partyPerms.canExportFullCccd, true);
+
+  // Diacritic-insensitive Vietnamese search works seamlessly
+  assert.equal(matchesVietnameseSearch('Nguyễn Đức Dư - Hiệu trưởng', 'nguyen duc du'), true);
+  assert.equal(matchesVietnameseSearch('Nguyễn Đức Dư - Hiệu trưởng', 'hieu truong'), true);
+  assert.equal(matchesVietnameseSearch('Nguyễn Đức Dư - Hiệu trưởng', 'pho hieu truong'), false);
+});
+
 
 
 

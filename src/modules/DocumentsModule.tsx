@@ -371,7 +371,13 @@ export function DocumentsModule({
         Buổi: 'Sáng',
         'Nội dung công việc':
           idx === 0 ? 'Chào cờ đầu tuần và giao ban Ban giám hiệu' : '',
-        'Người thực hiện': idx === 0 ? data.users[0]?.fullName || 'Nguyễn Trung Lập' : '',
+        'Người thực hiện':
+          idx === 0
+            ? data.staff.find((s) => s.position.toLowerCase().includes('hiệu trưởng') && !s.position.toLowerCase().includes('phó'))
+                ?.fullName ||
+              data.users[0]?.fullName ||
+              'Hiệu trưởng'
+            : '',
         'Trạng thái': idx === 0 ? 'Chưa xử lý' : '',
         'Địa điểm': idx === 0 ? 'Phòng Hội đồng' : '',
         'Ghi chú': '',

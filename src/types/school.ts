@@ -38,12 +38,58 @@ export type RoleCode =
   | 'party_committee_member'
   | 'branch_secretary'
   | 'branch_vice_secretary'
+  | 'branch_committee_member'
   | 'party_member'
+  | 'union_leader'
   | 'clerk';
 
-export type AnnouncementCategory = 'professional' | 'party' | 'school' | 'directive';
+export type AnnouncementCategory = 'professional' | 'party' | 'school' | 'union' | 'directive';
 
 export type PriorityLevel = 'Khẩn' | 'Cao' | 'Bình thường';
+
+export type PermissionModuleKey =
+  | 'school'
+  | 'professional'
+  | 'party'
+  | 'directives'
+  | 'staff'
+  | 'statistics'
+  | 'audit_logs'
+  | 'system_admin'
+  | 'backups';
+
+export type PermissionActionKey =
+  | 'view'
+  | 'create'
+  | 'edit'
+  | 'delete'
+  | 'approve'
+  | 'publish'
+  | 'manage'
+  | 'export'
+  | 'restore';
+
+export type UserPermissionMatrix = Partial<Record<PermissionModuleKey, PermissionActionKey[]>>;
+
+export interface ActiveSessionInfo {
+  sid: string;
+  uid: string;
+  username: string;
+  fullName: string;
+  ipAddress: string;
+  userAgent: string;
+  createdAt: string;
+  lastActiveAt: string;
+  isCurrent?: boolean;
+}
+
+export type BackupRestoreScope =
+  | 'all'
+  | 'staff_users'
+  | 'party'
+  | 'students_classes'
+  | 'announcements_docs'
+  | 'assets_equipment';
 
 export interface UserProfile {
   id: string;
@@ -55,7 +101,14 @@ export interface UserProfile {
   department: string;
   staffId?: string;
   roles: RoleCode[];
+  customPermissions?: UserPermissionMatrix;
   isPartyMember: boolean;
+  mustChangePassword?: boolean;
+  twoFactorEnabled?: boolean;
+  lockedReason?: string;
+  lockedAt?: string;
+  lastLoginAt?: string;
+  lastLoginIp?: string;
   status: 'active' | 'inactive' | 'pending';
   schoolId: string;
   schoolYear: string;
@@ -86,6 +139,24 @@ export interface SchoolYear {
   createdBy: string;
 }
 
+export interface StudentTransferRecord {
+  id: string;
+  type: 'transfer_class' | 'transfer_campus' | 'transfer_school' | 'soft_delete' | 'restore';
+  fromClassId?: string;
+  fromClassName?: string;
+  toClassId?: string;
+  toClassName?: string;
+  fromCampusId?: string;
+  fromCampusName?: string;
+  toCampusId?: string;
+  toCampusName?: string;
+  destinationSchool?: string;
+  reason: string;
+  performedBy: string;
+  performedByUid?: string;
+  performedAt: string;
+}
+
 export interface Student {
   id: string;
   studentCode: string;
@@ -102,12 +173,17 @@ export interface Student {
   campusId: string;
   campusName: string;
   schoolYear: string;
-  studyStatus: 'Đang học' | 'Chuyển đến' | 'Chuyển đi' | 'Bảo lưu' | 'Hoàn thành';
+  studyStatus: 'Đang học' | 'Chuyển đến' | 'Chuyển đi' | 'Bảo lưu' | 'Hoàn thành' | 'Ngừng theo dõi';
   isDisability: boolean;
   isPolicyStudent: boolean;
   policyNote?: string;
+  note?: string;
   accountUsername?: string;
   accountPassword?: string;
+  transferHistory?: StudentTransferRecord[];
+  deletedAt?: string;
+  deletedBy?: string;
+  deleteReason?: string;
   schoolId: string;
   status: string;
   createdBy: string;
@@ -124,6 +200,9 @@ export interface SchoolClass {
   homeroomTeacherId: string;
   homeroomTeacherUserId?: string;
   homeroomTeacherName: string;
+  declaredStudentCount?: number;
+  homeroomNote?: string;
+  homeroomUpdatedAt?: string;
   schoolYear: string;
   capacity: number;
   isLocked?: boolean;
@@ -156,6 +235,20 @@ export interface StudentWeeklyRecord {
   createdBy: string;
 }
 
+export interface StaffWorkHistoryRecord {
+  id: string;
+  eventDate: string;
+  changeType: 'Thay đổi chức vụ' | 'Chuyển tổ / bộ phận' | 'Thay đổi trạng thái' | 'Cập nhật hồ sơ';
+  previousPosition?: string;
+  newPosition?: string;
+  previousTeam?: string;
+  newTeam?: string;
+  decisionBasis?: string;
+  note?: string;
+  performedBy: string;
+  performedAt: string;
+}
+
 export interface StaffMember {
   id: string;
   staffCode: string;
@@ -163,6 +256,8 @@ export interface StaffMember {
   dob: string;
   gender: 'Nam' | 'Nữ';
   position: string;
+  professionalTitle?: string;
+  departmentUnit?: string;
   staffType: 'Cán bộ quản lý' | 'Giáo viên' | 'Nhân viên';
   teamId: string;
   teamName: string;
@@ -174,10 +269,12 @@ export interface StaffMember {
   workStatus: 'Đang công tác' | 'Nghỉ phép' | 'Chuyển công tác' | 'Nghỉ hưu';
   isPartyMember: boolean;
   homeroomClass?: string;
+  workHistory?: StaffWorkHistoryRecord[];
   schoolYear: string;
   schoolId: string;
   status: string;
   createdBy: string;
+  updatedAt?: string;
 }
 
 export interface ProfessionalTeam {
@@ -227,14 +324,48 @@ export interface TeamMeeting {
   createdBy: string;
 }
 
+export type PartyPositionTitle =
+  | 'Bí thư Đảng bộ'
+  | 'Phó Bí thư Đảng bộ'
+  | 'Ủy viên Đảng bộ'
+  | 'Bí thư Chi bộ'
+  | 'Phó Bí thư Chi bộ'
+  | 'Ủy viên Chi bộ'
+  | 'Đảng viên';
+
+export type PartyMemberStatus =
+  | 'Đang sinh hoạt'
+  | 'Chuyển sinh hoạt đi'
+  | 'Nghỉ hưu'
+  | 'Chuyển công tác'
+  | 'Ngừng sinh hoạt Đảng'
+  | 'Tạm ngưng';
+
+export interface PartyAttachment {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  url: string;
+  uploadedAt: string;
+  note?: string;
+}
+
 export interface PartyCommitteeInfo {
   id: string;
   name: string;
   term: string;
   secretaryName: string;
+  secretaryStaffId?: string;
   viceSecretaryName: string;
+  viceSecretaryStaffId?: string;
   committeeMembers: string[];
+  committeeMemberStaffIds?: string[];
   workProgram: string;
+  decisionNumber?: string;
+  decisionDate?: string;
+  updatedAt?: string;
+  updatedBy?: string;
   partyScope: string;
   schoolId: string;
   status: string;
@@ -243,11 +374,22 @@ export interface PartyCommitteeInfo {
 
 export interface PartyBranch {
   id: string;
+  code?: string;
   name: string;
   secretaryName: string;
+  secretaryStaffId?: string;
   viceSecretaryName: string;
+  viceSecretaryStaffId?: string;
   committeeMemberName: string;
+  committeeMemberNames?: string[];
+  committeeMemberStaffIds?: string[];
   meetingSchedule: string;
+  establishedDate?: string;
+  endedDate?: string;
+  endReason?: string;
+  branchStatus?: 'Đang hoạt động' | 'Đã kết thúc';
+  updatedAt?: string;
+  updatedBy?: string;
   partyScope: string;
   schoolId: string;
   status: string;
@@ -265,13 +407,104 @@ export interface PartyMember {
   branchId: string;
   branchName: string;
   partyPosition: string;
+  partyPositions?: PartyPositionTitle[];
   qualification: string;
   memberType: 'Chính thức' | 'Dự bị';
   transferHistory: string;
+  transferActivityDate?: string;
+  partyWorkProcess?: string;
+  notes?: string;
+  partyCardNumber?: string;
+  cccdEncrypted?: string;
+  cccdMasked?: string;
+  hasCccd?: boolean;
+  attachments?: PartyAttachment[];
+  partyStatus?: PartyMemberStatus;
+  isActivePartyMember?: boolean;
+  statusChangeReason?: string;
+  updatedAt?: string;
+  updatedBy?: string;
   partyScope: string;
   schoolId: string;
   status: string;
   createdBy: string;
+}
+
+export interface PartyPositionHistoryRecord {
+  id: string;
+  scopeLevel: 'Đảng bộ' | 'Chi bộ';
+  branchId?: string;
+  branchName?: string;
+  previousStaffId?: string;
+  previousHolderName: string;
+  previousPosition: string;
+  newStaffId?: string;
+  newHolderName: string;
+  newPosition: string;
+  startDate: string;
+  endDate?: string;
+  decisionNumber?: string;
+  decisionDate?: string;
+  attachment?: PartyAttachment;
+  note?: string;
+  updatedByUid: string;
+  updatedByName: string;
+  updatedAt: string;
+  partyScope: string;
+  schoolId: string;
+}
+
+export interface PartyTransferHistoryRecord {
+  id: string;
+  partyMemberId: string;
+  staffId?: string;
+  memberName: string;
+  fromBranchId?: string;
+  fromBranchName: string;
+  toBranchId?: string;
+  toBranchName: string;
+  transferOutDate: string;
+  transferInDate?: string;
+  reason: string;
+  attachment?: PartyAttachment;
+  performedByUid: string;
+  performedByName: string;
+  performedAt: string;
+  partyScope: string;
+  schoolId: string;
+}
+
+export type PartyChangeEventType =
+  | 'Kết nạp Đảng'
+  | 'Chuyển chính thức'
+  | 'Chuyển sinh hoạt'
+  | 'Thay đổi chức vụ'
+  | 'Thay đổi Chi bộ'
+  | 'Nghỉ hưu / Chuyển công tác'
+  | 'Thay đổi tình trạng Đảng'
+  | 'Cập nhật hồ sơ'
+  | 'Cơ cấu Chi bộ'
+  | 'Khác';
+
+export interface PartyChangeEventRecord {
+  id: string;
+  eventType: PartyChangeEventType;
+  partyMemberId?: string;
+  staffId?: string;
+  memberName: string;
+  branchId?: string;
+  branchName?: string;
+  eventDate: string;
+  summary: string;
+  beforeData?: string;
+  afterData?: string;
+  decisionNumber?: string;
+  attachment?: PartyAttachment;
+  performedByUid: string;
+  performedByName: string;
+  performedAt: string;
+  partyScope: string;
+  schoolId: string;
 }
 
 export interface PartyMeeting {
@@ -328,6 +561,71 @@ export interface ActivityPhoto {
   status: string;
   createdBy: string;
   createdAt: string;
+}
+
+export type EquipmentReportStatus =
+  | 'Mới báo hỏng'
+  | 'Đã tiếp nhận'
+  | 'Đang sửa chữa'
+  | 'Đã sửa xong'
+  | 'Đề xuất thay thế';
+
+export interface EquipmentReportHistoryItem {
+  id: string;
+  status: EquipmentReportStatus;
+  updatedByUid: string;
+  updatedByName: string;
+  updatedAt: string;
+  note?: string;
+}
+
+export interface EquipmentDefectReport {
+  id: string;
+  reportCode: string;
+  equipmentName: string;
+  campusId: string;
+  campusName: string;
+  roomOrClass: string;
+  description: string;
+  evidenceImageUrl?: string;
+  evidenceFileName?: string;
+  reportedDate: string;
+  priority: PriorityLevel;
+  reportStatus: EquipmentReportStatus;
+  reportedByUid: string;
+  reportedByName: string;
+  assignedDepartment: string;
+  notifiedRoles?: string[];
+  statusHistory: EquipmentReportHistoryItem[];
+  schoolYear: string;
+  schoolId: string;
+  status: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface BackupSnapshotMeta {
+  id: string;
+  type: 'auto_daily' | 'manual' | 'pre_restore';
+  createdAt: string;
+  createdByUid: string;
+  createdByName: string;
+  status: 'success' | 'failed';
+  sizeBytes: number;
+  checksumSha256: string;
+  attachmentsCount: number;
+  dbVersion: number;
+  counts: {
+    campuses: number;
+    classes: number;
+    students: number;
+    staff: number;
+    announcements: number;
+    equipmentReports: number;
+    auditLogs: number;
+  };
+  note?: string;
 }
 
 export interface AssetItem {
@@ -461,6 +759,7 @@ export interface Announcement {
   id: string;
   code: string;
   category: AnnouncementCategory;
+  additionalCategories?: AnnouncementCategory[];
   title: string;
   summary: string;
   content: string;
@@ -483,7 +782,14 @@ export interface Announcement {
   attachment?: AnnouncementAttachment;
   distributionHistory?: AnnouncementDistributionRecord[];
   idempotencyKey?: string;
-  status: 'draft' | 'published' | 'archived';
+  approvalStatus?: 'pending_approval' | 'approved' | 'rejected' | 'recalled';
+  approvedBy?: string;
+  approvedByUid?: string;
+  approvedAt?: string;
+  rejectionReason?: string;
+  recalledBy?: string;
+  recalledAt?: string;
+  status: 'draft' | 'pending_approval' | 'published' | 'rejected' | 'recalled' | 'archived';
   schoolYear: string;
   schoolId: string;
   createdBy: string;
@@ -515,10 +821,26 @@ export interface SavedAiPrompt {
 export interface AuditLog {
   id: string;
   action: string;
+  actionType?: string;
   module: string;
+  department?: string;
+  actorUid?: string;
   actorName: string;
+  actorUsername?: string;
   actorEmail: string;
+  actorRole?: string;
+  targetType?: string;
+  targetId?: string;
+  targetLabel?: string;
+  result?: 'success' | 'failed';
+  beforeSummary?: string;
+  afterSummary?: string;
   detail: string;
+  sessionId?: string;
+  ipAddress?: string;
+  userAgent?: string;
+  prevHash?: string;
+  entryHash?: string;
   createdAt: string;
   schoolId: string;
   status: string;
@@ -551,12 +873,109 @@ export interface AiDocumentAnalysisResult {
   archiveEntries?: ArchiveEntrySummary[];
 }
 
+export interface HomeroomAssignmentHistoryRecord {
+  id: string;
+  schoolYear: string;
+  classId: string;
+  className: string;
+  grade: 1 | 2 | 3 | 4 | 5;
+  previousTeacherId?: string;
+  previousTeacherName?: string;
+  newTeacherId: string;
+  newTeacherCode?: string;
+  newTeacherName: string;
+  studentCount?: number;
+  note?: string;
+  source: 'manual' | 'excel' | 'google_sheets';
+  performedByUid: string;
+  performedByName: string;
+  performedAt: string;
+  schoolId: string;
+}
+
+export type LearningMaterialAccessScope =
+  | 'school_all'
+  | 'professional_all'
+  | 'team_only'
+  | 'leadership_only';
+
+export interface LearningMaterialVersionRecord {
+  version: number;
+  fileName: string;
+  mimeType: string;
+  ext: string;
+  sizeBytes: number;
+  storageKey: string;
+  checksumSha256: string;
+  updatedByUid: string;
+  updatedByName: string;
+  updatedAt: string;
+  note?: string;
+}
+
+export interface LearningMaterialItem {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  subject: string;
+  grade: string; // 'Toàn trường' | 'Khối 1'..'Khối 5' | 'Khác'
+  schoolYear: string;
+  teamName?: string;
+  accessScope: LearningMaterialAccessScope;
+  fileName: string;
+  mimeType: string;
+  ext: string;
+  sizeBytes: number;
+  storageKey: string;
+  checksumSha256: string;
+  uploadedByUid: string;
+  uploadedByName: string;
+  uploadedAt: string;
+  updatedAt?: string;
+  version: number;
+  history?: LearningMaterialVersionRecord[];
+  downloadCount: number;
+  status: 'active' | 'archived';
+  deletedAt?: string;
+  deletedByUid?: string;
+  deletedByName?: string;
+  deleteReason?: string;
+  schoolId: string;
+}
+
+export type DemoAuditClassification = 'official' | 'confirmed_demo' | 'unclassified';
+
+export interface DemoAccountAuditItem {
+  uid: string;
+  staffId?: string;
+  staffCode?: string;
+  fullName: string;
+  email: string;
+  username?: string;
+  position: string;
+  teamName: string;
+  roles: RoleCode[];
+  status: UserProfile['status'];
+  classification: DemoAuditClassification;
+  reasons: string[];
+  linkedRecords: {
+    announcements: number;
+    tasks: number;
+    documents: number;
+    homeroomClasses: number;
+    partyMember: boolean;
+    auditLogs: number;
+  };
+}
+
 export interface SchoolStateData {
   users: UserProfile[];
   campuses: Campus[];
   schoolYears: SchoolYear[];
   students: Student[];
   classes: SchoolClass[];
+  homeroomHistory?: HomeroomAssignmentHistoryRecord[];
   studentWeeklyRecords: StudentWeeklyRecord[];
   staff: StaffMember[];
   teams: ProfessionalTeam[];
@@ -566,8 +985,14 @@ export interface SchoolStateData {
   partyBranches: PartyBranch[];
   partyMembers: PartyMember[];
   partyMeetings: PartyMeeting[];
+  partyPositionHistory?: PartyPositionHistoryRecord[];
+  partyTransferHistory?: PartyTransferHistoryRecord[];
+  partyChangeEvents?: PartyChangeEventRecord[];
+  learningMaterials?: LearningMaterialItem[];
+  learningMaterialCategories?: string[];
   tasks: TaskItem[];
   assets: AssetItem[];
+  equipmentReports: EquipmentDefectReport[];
   documents: SchoolDocument[];
   schedules: ScheduleEvent[];
   activityPhotos: ActivityPhoto[];

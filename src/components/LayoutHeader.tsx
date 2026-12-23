@@ -9,11 +9,13 @@ import {
   ChevronDown,
   ClipboardCheck,
   CloudCheck,
+  Database,
   FileText,
   Flag,
   Globe,
   GraduationCap,
   HelpCircle,
+  History,
   Home,
   KeyRound,
   LayoutGrid,
@@ -92,7 +94,8 @@ export function LayoutHeader({ onOpenAnnouncement, onFocusLogin }: LayoutHeaderP
     { id: 'ALL', label: 'Tất cả', count: bellSummary.badgeCount },
     { id: 'school', label: 'Nhà trường', count: bellSummary.byDepartment.school.pendingCount },
     { id: 'professional', label: 'Chuyên môn', count: bellSummary.byDepartment.professional.pendingCount },
-    { id: 'directive', label: 'Công văn', count: bellSummary.byDepartment.directive.pendingCount },
+    { id: 'union', label: 'Công đoàn/ĐT', count: bellSummary.byDepartment.union.pendingCount },
+    { id: 'directive', label: 'VB cấp trên', count: bellSummary.byDepartment.directive.pendingCount },
     ...(permissions.canAccessParty
       ? [{ id: 'party' as const, label: 'Đảng bộ', count: bellSummary.byDepartment.party.pendingCount }]
       : []),
@@ -432,17 +435,21 @@ export function LayoutHeader({ onOpenAnnouncement, onFocusLogin }: LayoutHeaderP
                             ? 'Đảng bộ'
                             : ann.category === 'professional'
                               ? 'Chuyên môn'
-                              : ann.category === 'directive'
-                                ? 'Công văn'
-                                : 'Nhà trường';
+                              : ann.category === 'union'
+                                ? 'Công đoàn/ĐT'
+                                : ann.category === 'directive'
+                                  ? 'VB cấp trên'
+                                  : 'Nhà trường';
                         const deptBadge =
                           ann.category === 'party'
                             ? 'bg-rose-100 text-rose-700'
                             : ann.category === 'professional'
                               ? 'bg-emerald-100 text-emerald-700'
-                              : ann.category === 'directive'
-                                ? 'bg-amber-100 text-amber-800'
-                                : 'bg-sky-100 text-blue-700';
+                              : ann.category === 'union'
+                                ? 'bg-violet-100 text-violet-700'
+                                : ann.category === 'directive'
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-sky-100 text-blue-700';
                         return (
                           <button
                             key={ann.id}
@@ -497,11 +504,13 @@ export function LayoutHeader({ onOpenAnnouncement, onFocusLogin }: LayoutHeaderP
                         ? 'Mở tất cả thông báo Nhà trường »'
                         : notifDeptTab === 'professional'
                           ? 'Mở tất cả thông báo Chuyên môn »'
-                          : notifDeptTab === 'party'
-                            ? 'Mở tất cả thông báo Đảng bộ »'
-                            : notifDeptTab === 'directive'
-                              ? 'Mở tất cả Công văn cấp trên »'
-                              : 'Mở danh mục thông báo các bộ phận »'}
+                          : notifDeptTab === 'union'
+                            ? 'Mở tất cả thông báo Công đoàn/Đoàn thể »'
+                            : notifDeptTab === 'party'
+                              ? 'Mở tất cả thông báo Đảng bộ »'
+                              : notifDeptTab === 'directive'
+                                ? 'Mở tất cả Văn bản cấp trên »'
+                                : 'Mở danh mục thông báo các bộ phận »'}
                     </button>
                   </div>
                 </div>
@@ -600,6 +609,32 @@ export function LayoutHeader({ onOpenAnnouncement, onFocusLogin }: LayoutHeaderP
                         >
                           <Settings className="h-4 w-4 text-indigo-600" />
                           Quản trị hệ thống & Phân quyền
+                        </button>
+                      )}
+                      {permissions.canManageBackups && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowUserMenu(false);
+                            openAdminTab('backup');
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-semibold text-slate-700 hover:bg-sky-50 hover:text-blue-700 cursor-pointer"
+                        >
+                          <Database className="h-4 w-4 text-emerald-600" />
+                          Sao lưu & Phục hồi độc lập
+                        </button>
+                      )}
+                      {permissions.canViewAuditLogs && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowUserMenu(false);
+                            openAdminTab('logs');
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-semibold text-slate-700 hover:bg-sky-50 hover:text-blue-700 cursor-pointer"
+                        >
+                          <History className="h-4 w-4 text-amber-600" />
+                          Lịch sử hoạt động toàn trường
                         </button>
                       )}
                       <button

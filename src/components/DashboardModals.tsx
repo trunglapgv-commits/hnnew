@@ -320,6 +320,12 @@ const DEPARTMENT_MODAL_META: Record<
     gradient: 'from-[#f03232] via-[#d91d24] to-[#a91117]',
     activeBtn: 'bg-[#c8181f] text-white',
   },
+  union: {
+    title: 'Thông báo Công đoàn / Đoàn thể',
+    subtitle: 'Hoạt động Công đoàn, Chi đoàn giáo viên, Liên đội và phong trào đoàn thể nhà trường',
+    gradient: 'from-[#9852fa] via-[#7c3aed] to-[#5b21b6]',
+    activeBtn: 'bg-[#7c3aed] text-white',
+  },
   directive: {
     title: 'Công văn chỉ đạo cấp trên',
     subtitle: 'Công văn mới nhất từ Bộ GD&ĐT, UBND tỉnh, Sở GD&ĐT và UBND phường',
@@ -397,7 +403,8 @@ export function AnnouncementsDirectoryModal({
     ...(permissions.canAccessParty
       ? [{ id: 'party' as const, label: 'Đảng bộ', pendingCount: bellSummary.byDepartment.party.pendingCount }]
       : []),
-    { id: 'directive', label: 'Công văn cấp trên', pendingCount: bellSummary.byDepartment.directive.pendingCount },
+    { id: 'union', label: 'Công đoàn/Đoàn thể', pendingCount: bellSummary.byDepartment.union.pendingCount },
+    { id: 'directive', label: 'Văn bản cấp trên', pendingCount: bellSummary.byDepartment.directive.pendingCount },
     { id: 'ALL', label: 'Tất cả bộ phận', pendingCount: bellSummary.badgeCount },
   ];
 

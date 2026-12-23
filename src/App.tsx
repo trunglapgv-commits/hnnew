@@ -66,6 +66,7 @@ function AppShell() {
     setAnnouncementListCategory,
     showChangePasswordModal,
     setShowChangePasswordModal,
+    mustChangePassword,
     data,
     toast,
     clearToast,
@@ -200,7 +201,7 @@ function AppShell() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#d9f0ff] via-[#ecf7ff] to-[#dff1ff] flex flex-col">
+    <div className="min-h-screen overflow-x-hidden bg-gradient-to-b from-[#d9f0ff] via-[#ecf7ff] to-[#dff1ff] flex flex-col">
       <LayoutHeader
         onOpenAnnouncement={handleOpenAnnouncement}
         onFocusLogin={handleFocusLogin}
@@ -268,8 +269,12 @@ function AppShell() {
         />
       )}
 
-      {showChangePasswordModal && currentUser && (
-        <ChangePasswordModal onClose={() => setShowChangePasswordModal(false)} />
+      {(showChangePasswordModal || mustChangePassword) && currentUser && (
+        <ChangePasswordModal
+          onClose={() => {
+            if (!mustChangePassword) setShowChangePasswordModal(false);
+          }}
+        />
       )}
 
       {/* Floating Toast Notification */}

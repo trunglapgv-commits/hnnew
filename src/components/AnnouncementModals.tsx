@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   X,
   CheckCircle2,
@@ -72,6 +72,14 @@ export const CATEGORY_META: Record<
     border: 'border-emerald-200',
     bar: 'bg-emerald-600',
   },
+  union: {
+    label: 'CÔNG ĐOÀN / ĐOÀN THỂ',
+    shortLabel: 'Công đoàn/Đoàn thể',
+    color: 'text-purple-800',
+    bg: 'bg-purple-50',
+    border: 'border-purple-200',
+    bar: 'bg-purple-600',
+  },
   directive: {
     label: 'VĂN BẢN CẤP TRÊN',
     shortLabel: 'Văn bản cấp trên',
@@ -97,11 +105,24 @@ export function AnnouncementDetailModal({
     data,
     getProtectedFileUrl,
     confirmReadAnnouncement,
+    markAnnouncementReadOnOpen,
+    approveAnnouncement,
+    recallAnnouncement,
+    deleteAnnouncement,
     updateAnnouncementVersion,
   } = useSchool();
   const [checked, setChecked] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [rejectReason, setRejectReason] = useState('');
+  const [showRejectBox, setShowRejectBox] = useState(false);
   const [showOriginal, setShowOriginal] = useState(false);
+
+  // Section IX: Automatically mark read for the authenticated recipient when opening announcement content
+  useEffect(() => {
+    if (currentUser && announcement.status === 'published' && announcement.recipientUserIds.includes(currentUser.uid)) {
+      void markAnnouncementReadOnOpen(announcement.id);
+    }
+  }, [announcement.id, announcement.status, announcement.recipientUserIds, currentUser, markAnnouncementReadOnOpen]);
   const [showVersionEdit, setShowVersionEdit] = useState(false);
   const [editTitle, setEditTitle] = useState(announcement.title);
   const [editSummary, setEditSummary] = useState(announcement.summary);
@@ -196,6 +217,101 @@ export function AnnouncementDetailModal({
 
         {/* Body */}
         <div className="p-6 overflow-y-auto space-y-5 flex-1">
+          {/* Approval / Recall / Delete Governance Bar (Section VIII & IX) */}
+          {(announcement.status === 'pending_approval' || announcement.status === 'rejected' || announcement.status === 'recalled' || permissions.canApproveAnnouncement) && (
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3.5 text-xs space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="font-bold text-indigo-900">Trạng thái phê duyệt & phát hành: </span>
+                  <span className="font-extrabold uppercase text-blue-800">
+                    {announcement.status === 'pending_approval'
+                      ? 'Chờ phê duyệt'
+                      : announcement.status === 'rejected'
+                        ? 'Đã từ chối duyệt'
+                        : announcement.status === 'recalled'
+                          ? 'Đã thu hồi'
+                          : 'Đã phê duyệt & phát hành'}
+                  </span>
+                  {announcement.approvedBy && (
+                    <span className="text-slate-600"> · Người duyệt: <strong>{announcement.approvedBy}</strong></span>
+                  )}
+                  {announcement.rejectionReason && (
+                    <p className="text-rose-700 font-semibold mt-1">Lý do từ chối: {announcement.rejectionReason}</p>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {announcement.status === 'pending_approval' && permissions.canApproveAnnouncement && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await approveAnnouncement(announcement.id, 'approve');
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                      >
+                        Duyệt & Phát hành
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowRejectBox((v) => !v)}
+                        className="px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-300 text-rose-700 font-bold hover:bg-rose-100 cursor-pointer"
+                      >
+                        Từ chối duyệt
+                      </button>
+                    </>
+                  )}
+                  {announcement.status === 'published' && (permissions.isLeadership || permissions.canApproveAnnouncement) && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await recallAnnouncement(announcement.id);
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-800 font-bold hover:bg-amber-100 cursor-pointer"
+                    >
+                      Thu hồi thông báo
+                    </button>
+                  )}
+                  {permissions.canDeleteRecords && announcement.status !== 'archived' && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await deleteAnnouncement(announcement.id);
+                        onClose();
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-bold hover:bg-rose-100 cursor-pointer"
+                    >
+                      Xóa văn bản
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {showRejectBox && (
+                <div className="flex flex-wrap gap-2 pt-2 border-t border-indigo-200">
+                  <input
+                    type="text"
+                    value={rejectReason}
+                    onChange={(e) => setRejectReason(e.target.value)}
+                    placeholder="Nhập lý do từ chối duyệt văn bản..."
+                    className="flex-1 min-w-[200px] px-3 py-1.5 bg-white border border-rose-300 rounded-lg"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await approveAnnouncement(announcement.id, 'reject', { rejectionReason: rejectReason });
+                      setShowRejectBox(false);
+                      setRejectReason('');
+                    }}
+                    className="px-3 py-1.5 bg-rose-600 text-white font-bold rounded-lg cursor-pointer"
+                  >
+                    Xác nhận từ chối
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Metadata grid */}
           <div className="grid sm:grid-cols-2 gap-3 text-xs bg-slate-50 border border-slate-200 rounded-xl p-4">
             <div>
@@ -899,6 +1015,7 @@ export function PublishAnnouncementModal({
     if (permissions.canPublishCategory('school')) list.push('school');
     if (permissions.canPublishCategory('professional')) list.push('professional');
     if (permissions.canPublishCategory('party')) list.push('party');
+    if (permissions.canPublishCategory('union')) list.push('union');
     if (permissions.canPublishCategory('directive')) list.push('directive');
     return list;
   }, [permissions]);
@@ -911,12 +1028,15 @@ export function PublishAnnouncementModal({
   const defaultAgencyForCategory = (cat: AnnouncementCategory | '') => {
     if (cat === 'party') return 'Đảng ủy Trường Tiểu học Hoài Nhơn';
     if (cat === 'professional') return 'Bộ phận Chuyên môn – Trường TH Hoài Nhơn';
+    if (cat === 'union') return 'Công đoàn / Đoàn thể Trường Tiểu học Hoài Nhơn';
     if (cat === 'directive') return 'Sở GD&ĐT Gia Lai';
     return 'Ban giám hiệu Trường Tiểu học Hoài Nhơn';
   };
 
   // Core dispatch fields
   const [category, setCategory] = useState<AnnouncementCategory | ''>(initialCat);
+  const [additionalCategories, setAdditionalCategories] = useState<AnnouncementCategory[]>([]);
+  const [submitForApproval, setSubmitForApproval] = useState(!permissions.canApproveAnnouncement);
   const [title, setTitle] = useState('');
   const [documentNumber, setDocumentNumber] = useState('');
   const [issuedDate, setIssuedDate] = useState(new Date().toISOString().slice(0, 10));
@@ -1281,6 +1401,8 @@ export function PublishAnnouncementModal({
     try {
       const res = await publishDispatchAnnouncement({
         category,
+        additionalCategories: additionalCategories.filter((c) => c !== category),
+        submitForApproval,
         title: title.trim(),
         summary: summary.trim() || content.trim().slice(0, 320),
         content: content.trim() || summary.trim(),
@@ -1332,6 +1454,12 @@ export function PublishAnnouncementModal({
       sub: 'Phân phối riêng vào Thông báo Đảng',
       activeClass: 'border-rose-600 bg-rose-50 text-rose-900 ring-2 ring-rose-200',
     },
+    {
+      id: 'union',
+      label: '4. Công đoàn / Đoàn thể',
+      sub: 'Phân phối vào Công đoàn – Đoàn – Đội',
+      activeClass: 'border-purple-600 bg-purple-50 text-purple-900 ring-2 ring-purple-200',
+    },
   ];
 
   const categoryLabel =
@@ -1341,9 +1469,11 @@ export function PublishAnnouncementModal({
         ? 'Thông báo Chuyên môn'
         : category === 'party'
           ? 'Thông báo Đảng'
-          : category === 'directive'
-            ? 'Công văn cấp trên'
-            : 'Chưa chọn';
+          : category === 'union'
+            ? 'Công đoàn / Đoàn thể'
+            : category === 'directive'
+              ? 'Văn bản cấp trên'
+              : 'Chưa chọn';
 
   return (
     <div
@@ -1492,7 +1622,7 @@ export function PublishAnnouncementModal({
                   </button>
                 )}
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 {primaryDomainCards.map((card) => {
                   const permitted = permissions.canPublishCategory(card.id);
                   if (card.id === 'party' && !permitted) return null;
@@ -1518,6 +1648,47 @@ export function PublishAnnouncementModal({
                     </button>
                   );
                 })}
+              </div>
+              {/* Multi-department cross-distribution & approval toggle (Section IX) */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-bold text-slate-600">Đồng thời phân phối thêm tới bộ phận:</span>
+                  {allowedCategories
+                    .filter((c) => c !== category)
+                    .map((extraCat) => {
+                      const checked = additionalCategories.includes(extraCat);
+                      return (
+                        <button
+                          key={extraCat}
+                          type="button"
+                          onClick={() =>
+                            setAdditionalCategories((prev) =>
+                              prev.includes(extraCat) ? prev.filter((x) => x !== extraCat) : [...prev, extraCat]
+                            )
+                          }
+                          className={`rounded-full px-2.5 py-0.5 font-bold border cursor-pointer ${
+                            checked
+                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                          }`}
+                        >
+                          {checked ? '✓ ' : '+ '}
+                          {CATEGORY_META[extraCat].shortLabel}
+                        </button>
+                      );
+                    })}
+                </div>
+                {permissions.canApproveAnnouncement && (
+                  <label className="inline-flex items-center gap-1.5 font-semibold text-amber-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={submitForApproval}
+                      onChange={(e) => setSubmitForApproval(e.target.checked)}
+                      className="accent-amber-600"
+                    />
+                    Gửi chờ phê duyệt trước khi phát hành
+                  </label>
+                )}
               </div>
             </div>
 

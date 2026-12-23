@@ -128,7 +128,12 @@ export function LoginScreen() {
 
               <button
                 type="button"
-                onClick={() => enterPreviewMode('u-gv1')}
+                onClick={() => {
+                  const nonPartyTeacher = data.users.find(
+                    (u) => !u.isPartyMember && u.roles.includes('teacher')
+                  );
+                  enterPreviewMode(nonPartyTeacher?.uid || 'u-admin');
+                }}
                 className="w-full flex items-center justify-between px-4 py-3 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-left transition-colors cursor-pointer"
               >
                 <div>

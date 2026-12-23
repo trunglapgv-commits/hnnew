@@ -12,6 +12,120 @@ export function exportRowsToExcel(
   XLSX.writeFile(workbook, fileName.endsWith('.xlsx') ? fileName : `${fileName}.xlsx`);
 }
 
+/**
+ * Generates an official Word (.doc) report compatible with Microsoft Word & LibreOffice Writer.
+ */
+export function exportOfficialWordReport(params: {
+  title: string;
+  subtitle?: string;
+  organizationHeader?: string;
+  schoolYear: string;
+  headers: string[];
+  rows: (string | number)[][];
+  summaryItems?: { label: string; value: string | number }[];
+  signerRole?: string;
+  footerNote?: string;
+  fileName: string;
+}) {
+  const {
+    title,
+    subtitle,
+    organizationHeader = `ĐẢNG BỘ ${SCHOOL_NAME}`,
+    schoolYear,
+    headers,
+    rows,
+    summaryItems = [],
+    signerRole = 'BÍ THƯ ĐẢNG BỘ / NGƯỜI LẬP BIỂU',
+    footerNote,
+    fileName,
+  } = params;
+  const nowStr = new Date().toLocaleDateString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+
+  const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office"
+xmlns:w="urn:schemas-microsoft-com:office:word"
+xmlns="http://www.w3.org/TR/REC-html40" lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeHtml(title)}</title>
+  <style>
+    @page { size: A4 landscape; margin: 1.5cm; }
+    body { font-family: 'Times New Roman', serif; font-size: 13px; color: #0f172a; }
+    .hdr { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+    .hdr td { border: none; vertical-align: top; }
+    .org { font-weight: bold; font-size: 13px; text-transform: uppercase; }
+    .motto { text-align: center; font-weight: bold; font-size: 13px; }
+    .motto-sub { text-align: center; font-weight: bold; text-decoration: underline; font-size: 12px; }
+    h1 { text-align: center; font-size: 16px; text-transform: uppercase; margin: 12px 0 4px; }
+    .subtitle { text-align: center; font-style: italic; font-size: 12px; margin-bottom: 10px; }
+    .summary { margin: 8px 0 12px; padding: 6px 10px; background: #f8fafc; border: 1px solid #cbd5e1; }
+    table.data { width: 100%; border-collapse: collapse; margin-top: 6px; }
+    table.data th, table.data td { border: 1px solid #334155; padding: 5px 7px; text-align: left; font-size: 12px; }
+    table.data th { background: #991b1b; color: #ffffff; font-weight: bold; }
+    .footer { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    .footer td { border: none; vertical-align: top; }
+  </style>
+</head>
+<body>
+  <table class="hdr">
+    <tr>
+      <td style="width:50%;">
+        <div class="org">${escapeHtml(organizationHeader)}</div>
+        <div>${escapeHtml(SCHOOL_SUBTITLE)}</div>
+        <div>Năm học ${escapeHtml(schoolYear)}</div>
+      </td>
+      <td style="width:50%;">
+        <div class="motto">ĐẢNG CỘNG SẢN VIỆT NAM</div>
+        <div class="motto-sub">Hoài Nhơn, ngày ${nowStr}</div>
+      </td>
+    </tr>
+  </table>
+  <h1>${escapeHtml(title)}</h1>
+  ${subtitle ? `<div class="subtitle">${escapeHtml(subtitle)}</div>` : ''}
+  ${
+    summaryItems.length > 0
+      ? `<div class="summary">${summaryItems
+          .map((s) => `<span style="margin-right:16px;">${escapeHtml(s.label)}: <strong>${escapeHtml(s.value)}</strong></span>`)
+          .join('')}</div>`
+      : ''
+  }
+  <table class="data">
+    <thead>
+      <tr>${headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr>
+    </thead>
+    <tbody>
+      ${rows.map((r) => `<tr>${r.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('')}
+    </tbody>
+  </table>
+  <table class="footer">
+    <tr>
+      <td style="width:60%;font-size:11px;color:#475569;">${escapeHtml(
+        footerNote || 'Tài liệu nội bộ Đảng bộ – Xuất từ hệ thống EDU – HOÀI NHƠN.'
+      )}</td>
+      <td style="width:40%;text-align:center;">
+        <div>Phường Hoài Nhơn, ngày ${nowStr}</div>
+        <div style="font-weight:bold;margin-top:4px;">${escapeHtml(signerRole)}</div>
+        <div style="margin-top:46px;font-style:italic;">(Ký, ghi rõ họ tên và đóng dấu)</div>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  const blob = new Blob(['\uFEFF', html], { type: 'application/msword;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName.endsWith('.doc') ? fileName : `${fileName}.doc`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export async function parseExcelFile(file: File): Promise<Record<string, unknown>[]> {
   const isCsv = file.name.toLowerCase().endsWith('.csv') || file.type === 'text/csv';
   const workbook = isCsv

@@ -210,14 +210,14 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ]) &&
         data.code is string && data.code.size() >= 1 && data.code.size() <= 64 &&
-        data.category in ['professional', 'party', 'school', 'directive'] &&
+        data.category in ['professional', 'party', 'school', 'union', 'directive'] &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 300 &&
         data.summary is string && data.summary.size() <= 2000 &&
         data.content is string && data.content.size() <= 15000 &&
         data.priority in ['Khẩn', 'Cao', 'Bình thường'] &&
         data.version is int && data.version >= 1 && data.version <= 100 &&
         data.authorName is string && data.authorName.size() <= 150 &&
-        data.status in ['draft', 'published', 'archived'] &&
+        data.status in ['draft', 'pending_approval', 'published', 'rejected', 'recalled', 'archived'] &&
         (!('recipientUserIds' in data) || (data.recipientUserIds is list && data.recipientUserIds.size() <= 300)) &&
         isValidSchoolScope(data) &&
         data.createdBy is string && data.createdBy.size() <= 128;
@@ -514,6 +514,14 @@ service cloud.firestore {
       allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
       allow create, update: if isValidId(assetId) && isValidSchoolRecord(incoming()) && isPublisher();
       allow delete: if isValidId(assetId) && isLeadership();
+    }
+
+    match /equipment_reports/{reportId} {
+      allow get: if isValidId(reportId) && isSchoolMember();
+      allow list: if isSchoolMember() && existing().schoolId == 'TH_HOAINHON';
+      allow create: if isValidId(reportId) && isValidSchoolRecord(incoming()) && isSchoolMember() && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(reportId) && isValidSchoolRecord(incoming()) && (isLeadership() || isPublisher());
+      allow delete: if isValidId(reportId) && isAdmin();
     }
 
     match /documents/{docId} {

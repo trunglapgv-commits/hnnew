@@ -7,11 +7,13 @@ import {
   Camera,
   ClipboardCheck,
   Cpu,
+  Database,
   Eye,
   FileText,
   Flag,
   Globe,
   GraduationCap,
+  History,
   Image as ImageIcon,
   Landmark,
   LayoutGrid,
@@ -19,7 +21,9 @@ import {
   Lock,
   Megaphone,
   School,
+  Settings,
   Users,
+  Wrench,
 } from 'lucide-react';
 import { useSchool } from '../context/SchoolContext';
 import type { ActivityPhoto, Announcement } from '../types/school';
@@ -73,9 +77,9 @@ export function DashboardModule({
 
   const [lightboxPhoto, setLightboxPhoto] = useState<ActivityPhoto | null>(null);
   const [drilldownKind, setDrilldownKind] = useState<StatDrilldownKind | null>(null);
-  const [noticeDeptTab, setNoticeDeptTab] = useState<'school' | 'professional' | 'party'>('school');
+  const [noticeDeptTab, setNoticeDeptTab] = useState<'school' | 'professional' | 'union' | 'party'>('school');
 
-  const activeNoticeDept: 'school' | 'professional' | 'party' =
+  const activeNoticeDept: 'school' | 'professional' | 'union' | 'party' =
     noticeDeptTab === 'party' && !permissions.canAccessParty ? 'school' : noticeDeptTab;
 
   const requireAuth = (action: () => void, allowPublic = false) => {
@@ -450,7 +454,9 @@ export function DashboardModule({
                   ? 'Thông báo Nhà trường'
                   : activeNoticeDept === 'professional'
                     ? 'Thông báo Chuyên môn'
-                    : 'Thông báo Đảng bộ'}
+                    : activeNoticeDept === 'union'
+                      ? 'Thông báo Công đoàn / Đoàn thể'
+                      : 'Thông báo Đảng bộ'}
               </h2>
             </div>
             <button
@@ -462,12 +468,13 @@ export function DashboardModule({
             </button>
           </div>
 
-          {/* Department Tabs: Nhà trường | Chuyên môn | Đảng bộ */}
-          <div className="flex items-center gap-1 border-b border-sky-100 bg-[#f4f9ff] px-2.5 py-1.5">
+          {/* Department Tabs: Nhà trường | Chuyên môn | Công đoàn/ĐT | Đảng bộ */}
+          <div className="flex flex-wrap items-center gap-1 border-b border-sky-100 bg-[#f4f9ff] px-2.5 py-1.5">
             {(
               [
                 { id: 'school' as const, label: 'Nhà trường', activeCls: 'bg-[#0b6be0] text-white' },
                 { id: 'professional' as const, label: 'Chuyên môn', activeCls: 'bg-[#158029] text-white' },
+                { id: 'union' as const, label: 'Công đoàn/ĐT', activeCls: 'bg-[#7c3aed] text-white' },
                 ...(permissions.canAccessParty
                   ? [{ id: 'party' as const, label: 'Đảng bộ', activeCls: 'bg-[#d71920] text-white' }]
                   : []),
@@ -513,20 +520,26 @@ export function DashboardModule({
                     ? 'Đảng bộ'
                     : ann.category === 'professional'
                       ? 'Chuyên môn'
-                      : 'Nhà trường';
+                      : ann.category === 'union'
+                        ? 'Công đoàn'
+                        : 'Nhà trường';
                 const badgeColor =
                   ann.category === 'party'
                     ? 'text-[#d71920]'
                     : ann.category === 'professional'
                       ? 'text-[#158029]'
-                      : 'text-[#0a5cc9]';
+                      : ann.category === 'union'
+                        ? 'text-violet-700'
+                        : 'text-[#0a5cc9]';
                 const pillBg = allStaffRead
                   ? 'bg-emerald-100 text-emerald-700'
                   : ann.category === 'party'
                     ? 'bg-[#ef232a] text-white'
                     : ann.category === 'professional'
                       ? 'bg-emerald-600 text-white'
-                      : 'bg-[#ef232a] text-white';
+                      : ann.category === 'union'
+                        ? 'bg-violet-600 text-white'
+                        : 'bg-[#ef232a] text-white';
                 return (
                   <button
                     key={ann.id}
@@ -538,7 +551,15 @@ export function DashboardModule({
                       <span
                         className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-black uppercase ${pillBg}`}
                       >
-                        {allStaffRead ? 'ĐỦ' : ann.category === 'school' ? 'NEW' : ann.category === 'party' ? 'ĐB' : 'CM'}
+                        {allStaffRead
+                          ? 'ĐỦ'
+                          : ann.category === 'school'
+                            ? 'NEW'
+                            : ann.category === 'party'
+                              ? 'ĐB'
+                              : ann.category === 'union'
+                                ? 'CĐ'
+                                : 'CM'}
                       </span>
                       <p className="truncate text-xs text-slate-800">
                         <strong className={badgeColor}>{badgeLabel}:</strong> {ann.title}
@@ -865,7 +886,112 @@ export function DashboardModule({
             </button>
           </div>
         </div>
+
+        {/* Live Secondary Metrics Strip: Unread Notices, New Docs, Broken Equipment, Open Tasks */}
+        <div className="mt-2.5 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          <button
+            type="button"
+            onClick={() => setAnnouncementListCategory('ALL')}
+            className="flex items-center justify-between rounded-xl bg-white/90 border border-sky-200 px-3 py-2 hover:bg-sky-50 cursor-pointer"
+          >
+            <span className="font-bold text-slate-700 flex items-center gap-1.5">
+              <Megaphone className="h-3.5 w-3.5 text-rose-600" />
+              TB chưa đọc đủ
+            </span>
+            <strong className="font-mono-num text-sm font-black text-rose-600">
+              {bellSummary.badgeCount}
+            </strong>
+          </button>
+          <button
+            type="button"
+            onClick={() => setAnnouncementListCategory('directive')}
+            className="flex items-center justify-between rounded-xl bg-white/90 border border-emerald-200 px-3 py-2 hover:bg-emerald-50 cursor-pointer"
+          >
+            <span className="font-bold text-slate-700 flex items-center gap-1.5">
+              <FileText className="h-3.5 w-3.5 text-emerald-700" />
+              Văn bản mới
+            </span>
+            <strong className="font-mono-num text-sm font-black text-emerald-700">
+              {visibleAnnouncements.filter((a) => a.category === 'directive').length + data.documents.length}
+            </strong>
+          </button>
+          <button
+            type="button"
+            onClick={() => requireAuth(() => openAssetsWithFilter('NEED_REPAIR'))}
+            className="flex items-center justify-between rounded-xl bg-white/90 border border-amber-200 px-3 py-2 hover:bg-amber-50 cursor-pointer"
+          >
+            <span className="font-bold text-slate-700 flex items-center gap-1.5">
+              <Wrench className="h-3.5 w-3.5 text-amber-700" />
+              Thiết bị hư hỏng
+            </span>
+            <strong className="font-mono-num text-sm font-black text-amber-700">
+              {systemStats.school.assetsNeedRepair}
+            </strong>
+          </button>
+          <button
+            type="button"
+            onClick={() => requireAuth(() => setActiveModule('tasks'))}
+            className="flex items-center justify-between rounded-xl bg-white/90 border border-indigo-200 px-3 py-2 hover:bg-indigo-50 cursor-pointer"
+          >
+            <span className="font-bold text-slate-700 flex items-center gap-1.5">
+              <ClipboardCheck className="h-3.5 w-3.5 text-indigo-700" />
+              Việc cần xử lý
+            </span>
+            <strong className="font-mono-num text-sm font-black text-indigo-700">
+              {systemStats.school.tasksIncomplete +
+                systemStats.professional.tasksIncomplete +
+                (permissions.canAccessParty ? systemStats.party.tasksIncomplete : 0)}
+            </strong>
+          </button>
+        </div>
       </section>
+
+      {/* =====================================================================
+          ROW 4: MENU QUẢN TRỊ NHANH (ADMIN / LEADERSHIP / AUDIT VIEWERS)
+          ===================================================================== */}
+      {currentUser && (permissions.isLeadership || permissions.canViewAuditLogs || permissions.canManageBackups) && (
+        <section
+          aria-label="Menu quản trị hệ thống"
+          className="rounded-2xl border-2 border-white bg-white/95 p-3 shadow-[0_6px_16px_rgba(11,107,224,0.1)]"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5 px-1">
+            <h2 className="text-xs font-extrabold uppercase tracking-wide text-[#0d2d7a] flex items-center gap-1.5">
+              <Settings className="h-4 w-4 text-[#0b6be0]" />
+              Menu Quản trị & Giám sát Trường Tiểu học Hoài Nhơn
+            </h2>
+            <span className="text-[11px] text-slate-500">
+              {data.campuses.length} điểm trường · {systemStats.school.classCount} lớp · {systemStats.school.staffCount} CB-GV-NV
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 text-xs">
+            {[
+              { label: 'Quản lý điểm trường', icon: Landmark, onClick: () => openAdminTab('campuses'), show: permissions.isLeadership },
+              { label: 'Quản lý lớp học', icon: School, onClick: () => setActiveModule('classes'), show: true },
+              { label: 'Quản lý học sinh', icon: GraduationCap, onClick: () => setActiveModule('students'), show: true },
+              { label: 'Cơ sở vật chất', icon: Wrench, onClick: () => openAssetsWithFilter('ALL'), show: true },
+              { label: 'Quản lý văn bản', icon: FileText, onClick: () => openDocumentsTab('docs', 'ALL'), show: true },
+              { label: 'Quản lý tài khoản', icon: Users, onClick: () => openAdminTab('rbac'), show: permissions.isLeadership },
+              { label: 'Sao lưu & Phục hồi', icon: Database, onClick: () => openAdminTab('backup'), show: permissions.canManageBackups },
+              { label: 'Lịch sử hoạt động', icon: History, onClick: () => openAdminTab('logs'), show: permissions.canViewAuditLogs },
+            ]
+              .filter((item) => item.show)
+              .map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={item.onClick}
+                    className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/80 hover:bg-sky-50 hover:border-blue-300 px-2.5 py-2 text-left font-bold text-[#0b2a6f] transition-colors cursor-pointer"
+                  >
+                    <Icon className="h-4 w-4 shrink-0 text-[#0b6be0]" />
+                    <span className="leading-tight text-[11px]">{item.label}</span>
+                  </button>
+                );
+              })}
+          </div>
+        </section>
+      )}
 
       {/* Lightbox for clicking Row-2 photos */}
       {lightboxPhoto && (

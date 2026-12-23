@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { useSchool } from '../context/SchoolContext';
+import { isAdminAccount, resolvePermissions } from '../utils/schoolLogic';
 
 interface AuthDirectoryItem {
   uid: string;
@@ -52,23 +53,46 @@ export function PortalAuthCard({ usernameInputRef, onOpenPublish }: PortalAuthCa
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [requires2FA, setRequires2FA] = useState(false);
+  const [totpCode, setTotpCode] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [accounts, setAccounts] = useState<AuthDirectoryItem[]>([]);
+  const [accountQuery, setAccountQuery] = useState('');
   const [showForgotModal, setShowForgotModal] = useState(false);
 
   useEffect(() => {
+    let active = true;
+    const fallbackAccounts: AuthDirectoryItem[] = data.users
+      .filter((u) => u.status !== 'inactive')
+      .map((u) => ({
+        uid: u.uid,
+        username: isAdminAccount(u) ? 'admin' : u.email.trim().toLowerCase(),
+        email: u.email,
+        fullName: u.fullName,
+        roleGroup: resolvePermissions(u).roleGroupLabel,
+      }));
+
+    setAccounts(fallbackAccounts);
+
     fetch('/api/auth/status')
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => {
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        return res.ok && ct.includes('application/json') ? res.json() : null;
+      })
       .then((body) => {
-        if (body && Array.isArray(body.accounts)) {
+        if (active && body && Array.isArray(body.accounts) && body.accounts.length > 0) {
           setAccounts(body.accounts);
         }
       })
       .catch(() => {});
-  }, [data.users.length]);
+
+    return () => {
+      active = false;
+    };
+  }, [data.users]);
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,13 +102,26 @@ export function PortalAuthCard({ usernameInputRef, onOpenPublish }: PortalAuthCa
       return;
     }
     setSubmitting(true);
-    const res = await loginWithCredentials(username.trim(), password, rememberMe);
+    const clean2fa = totpCode.trim();
+    const secondFactor = requires2FA
+      ? clean2fa.includes('-')
+        ? { recoveryCode: clean2fa }
+        : { totpCode: clean2fa }
+      : undefined;
+    const res = await loginWithCredentials(username.trim(), password, rememberMe, secondFactor);
     setSubmitting(false);
+    if (res.requires2FA) {
+      setRequires2FA(true);
+      setErrorMsg(res.error || 'Vui lòng nhập mã xác thực 2FA (6 số) hoặc mã khôi phục.');
+      return;
+    }
     if (!res.ok) {
       setErrorMsg(res.error || 'Đăng nhập không thành công.');
       return;
     }
     setPassword('');
+    setTotpCode('');
+    setRequires2FA(false);
     if (!rememberMe) {
       setUsername('');
     }
@@ -258,7 +295,7 @@ export function PortalAuthCard({ usernameInputRef, onOpenPublish }: PortalAuthCa
             ĐĂNG NHẬP HỆ THỐNG
           </h2>
           <p className="mt-0.5 text-[10px] font-semibold text-slate-500">
-            Quản trị: <strong className="text-blue-700">admin</strong> · Nhân sự: <strong className="text-blue-700">Email công vụ</strong>
+            Quản trị: <strong className="text-blue-700">admin</strong> · Nhân sự: <strong className="text-blue-700">Email</strong>
           </p>
         </div>
 
@@ -312,6 +349,23 @@ export function PortalAuthCard({ usernameInputRef, onOpenPublish }: PortalAuthCa
               {showPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
             </button>
           </div>
+
+          {requires2FA && (
+            <div className="space-y-1">
+              <label htmlFor="portal-login-2fa" className="block pl-1 text-[10px] font-bold text-blue-900">
+                Mã xác thực 2 lớp (6 số TOTP hoặc mã khôi phục XXXX-XXXX)
+              </label>
+              <input
+                id="portal-login-2fa"
+                type="text"
+                inputMode="text"
+                value={totpCode}
+                onChange={(e) => setTotpCode(e.target.value)}
+                placeholder="Nhập mã 6 số 2FA..."
+                className="w-full rounded-full border-2 border-blue-400 bg-white py-1.5 px-3 text-xs font-mono font-bold text-slate-900 focus:border-blue-600 focus:outline-none"
+              />
+            </div>
+          )}
 
           <label className="flex items-center gap-1.5 pl-1 text-[11px] font-semibold text-slate-700 cursor-pointer">
             <input
@@ -385,34 +439,59 @@ export function PortalAuthCard({ usernameInputRef, onOpenPublish }: PortalAuthCa
               <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-2.5 space-y-1">
                 <p className="font-bold text-blue-900">Quy định tài khoản đăng nhập:</p>
                 <p>
-                  • <strong>Quản trị nhà trường:</strong> Tên đăng nhập <code className="font-mono font-bold">admin</code>.
+                  • <strong>Quản trị hệ thống (SUPER ADMIN):</strong> Đăng nhập bằng tài khoản <code className="font-mono font-bold">admin</code> với mật khẩu bảo mật được bàn giao riêng (bắt buộc đổi mật khẩu ngay lần đăng nhập đầu tiên và hỗ trợ bật 2FA).
                 </p>
                 <p>
-                  • <strong>Cán bộ, Giáo viên, Nhân viên:</strong> Đăng nhập bằng <strong>địa chỉ Email</strong> trong hồ sơ nhân sự (nhân sự có thể tự đổi mật khẩu ngay sau khi đăng nhập).
+                  • <strong>Toàn bộ Cán bộ, Giáo viên, Nhân viên:</strong> Tên đăng nhập là <strong>Email công vụ</strong> trong hồ sơ nhân sự. Mật khẩu cấp lần đầu được Văn phòng nhà trường thông báo nội bộ và nhân sự tự đổi ngay sau khi đăng nhập.
                 </p>
               </div>
               <p>
-                Nếu quên mật khẩu, vui lòng liên hệ{' '}
-                <strong>Quản trị hệ thống (admin – Văn phòng Trường Tiểu học Hoài Nhơn)</strong> để khôi phục về mật khẩu mặc định.
+                Nếu quên mật khẩu hoặc cần mở khóa tài khoản, vui lòng liên hệ{' '}
+                <strong>SUPER ADMIN (Văn phòng Trường Tiểu học Hoài Nhơn)</strong> để đặt lại mật khẩu an toàn.
               </p>
               {accounts.length > 0 && (
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
-                  <p className="font-bold text-slate-800 mb-1.5">Danh sách tài khoản hiện có ({accounts.length}):</p>
-                  <div className="max-h-40 overflow-y-auto space-y-1 text-[11px]">
-                    {accounts.map((acc) => (
-                      <div
-                        key={acc.uid}
-                        className="flex items-center justify-between gap-2 rounded bg-white px-2 py-1 border border-slate-200"
-                      >
-                        <div className="min-w-0">
-                          <span className="font-extrabold text-blue-700 block truncate">{acc.username}</span>
-                          <span className="text-[10px] text-slate-500">{acc.fullName}</span>
-                        </div>
-                        <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                          {acc.roleGroup}
-                        </span>
-                      </div>
-                    ))}
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-bold text-slate-800">Danh sách tài khoản hiện có ({accounts.length}):</p>
+                  </div>
+                  <input
+                    type="search"
+                    value={accountQuery}
+                    onChange={(e) => setAccountQuery(e.target.value)}
+                    placeholder="Tìm theo họ tên hoặc email..."
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] text-slate-800 focus:border-blue-500 focus:outline-none"
+                  />
+                  <div className="max-h-44 overflow-y-auto space-y-1 text-[11px]">
+                    {accounts
+                      .filter((acc) => {
+                        const q = accountQuery.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          acc.username.toLowerCase().includes(q) ||
+                          acc.email.toLowerCase().includes(q) ||
+                          acc.fullName.toLowerCase().includes(q)
+                        );
+                      })
+                      .map((acc) => (
+                        <button
+                          key={acc.uid}
+                          type="button"
+                          onClick={() => {
+                            setUsername(acc.username);
+                            setShowForgotModal(false);
+                            setTimeout(() => usernameInputRef?.current?.focus(), 50);
+                          }}
+                          className="w-full flex items-center justify-between gap-2 rounded bg-white hover:bg-blue-50 px-2 py-1 border border-slate-200 text-left cursor-pointer"
+                        >
+                          <div className="min-w-0">
+                            <span className="font-extrabold text-blue-700 block truncate">{acc.username}</span>
+                            <span className="text-[10px] text-slate-500">{acc.fullName}</span>
+                          </div>
+                          <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                            {acc.roleGroup}
+                          </span>
+                        </button>
+                      ))}
                   </div>
                 </div>
               )}

@@ -1,4 +1,5 @@
 import path from 'path';
+import zlib from 'zlib';
 import AdmZip from 'adm-zip';
 import mammoth from 'mammoth';
 import * as XLSX from 'xlsx';
@@ -175,6 +176,72 @@ function extractRtfText(raw: string): string {
     .trim();
 }
 
+function decodePdfLiteralString(raw: string): string {
+  return raw
+    .replace(/\\n/g, '\n')
+    .replace(/\\r/g, '\r')
+    .replace(/\\t/g, ' ')
+    .replace(/\\\(/g, '(')
+    .replace(/\\\)/g, ')')
+    .replace(/\\\\/g, '\\');
+}
+
+/**
+ * Lightweight local PDF text extractor (zero extra dependency) for digital text-based PDFs.
+ * Scanned/image PDFs return '' so the pipeline seamlessly delegates OCR to Gemini API when configured.
+ */
+function extractBasicPdfText(buf: Buffer): string {
+  const chunks: string[] = [];
+  const latin = buf.toString('latin1');
+  const collectTextOps = (content: string) => {
+    const tjMatches = content.match(/\((?:\\.|[^\\()])*\)\s*Tj/g) || [];
+    for (const m of tjMatches) {
+      const inner = m.replace(/\)\s*Tj$/, '').slice(1);
+      const txt = decodePdfLiteralString(inner).trim();
+      if (txt) chunks.push(txt);
+    }
+    const tjArrMatches = content.match(/\[(?:[^\]]*)\]\s*TJ/g) || [];
+    for (const m of tjArrMatches) {
+      const parts = m.match(/\((?:\\.|[^\\()])*\)/g) || [];
+      const joined = parts.map((p) => decodePdfLiteralString(p.slice(1, -1))).join('');
+      if (joined.trim()) chunks.push(joined.trim());
+    }
+  };
+
+  collectTextOps(latin);
+
+  // Also attempt FlateDecode stream inflation for compressed text PDFs
+  let offset = 0;
+  let streamsChecked = 0;
+  while (streamsChecked < 40) {
+    const startIdx = buf.indexOf(Buffer.from('stream'), offset);
+    if (startIdx === -1) break;
+    let dataStart = startIdx + 6;
+    if (buf[dataStart] === 0x0d && buf[dataStart + 1] === 0x0a) dataStart += 2;
+    else if (buf[dataStart] === 0x0a) dataStart += 1;
+    const endIdx = buf.indexOf(Buffer.from('endstream'), dataStart);
+    if (endIdx === -1) break;
+    offset = endIdx + 9;
+    streamsChecked++;
+    const slice = buf.subarray(dataStart, endIdx);
+    if (slice.length > 0 && slice.length < 2 * 1024 * 1024) {
+      try {
+        const inflated = zlib.inflateSync(slice).toString('latin1');
+        collectTextOps(inflated);
+      } catch {
+        // Non-FlateDecode or binary image stream — skip safely
+      }
+    }
+  }
+
+  const combined = chunks
+    .join(' ')
+    .replace(/[^\x20-\x7E\nÀ-ỹ]/g, ' ')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+  return combined.length >= 20 ? combined.slice(0, MAX_EXTRACTED_CHARS) : '';
+}
+
 function extractHtmlText(raw: string): string {
   return decodeXmlEntities(
     raw
@@ -256,14 +323,15 @@ async function extractSingleSupportedBuffer(
   }
 
   if (ext === '.pdf' || safeMime === 'application/pdf') {
+    const localPdfText = extractBasicPdfText(buf);
     return {
-      text: '',
+      text: localPdfText,
       multimodal: {
         type: 'document',
         mime_type: 'application/pdf',
         data: buf.toString('base64'),
       },
-      format: 'PDF',
+      format: localPdfText ? 'PDF (TEXT)' : 'PDF (SCAN)',
     };
   }
 
@@ -684,6 +752,10 @@ export function analyzeDocumentLocally(params: {
   if (!selectedCategory) {
     if (/(đảng ủy|đảng bộ|chi bộ|đảng viên|nghị quyết đảng)/i.test(lower)) {
       suggestedCategory = 'party';
+    } else if (/(công đoàn|đoàn thanh niên|đoàn thể|nữ công|thiếu nhi|đội tntp|liên đội)/i.test(lower)) {
+      suggestedCategory = 'union';
+    } else if (/(bộ giáo dục|sở giáo dục|ubnd tỉnh|ubnd phường|công văn số|thông tư số)/i.test(lower)) {
+      suggestedCategory = 'directive';
     } else if (/(chuyên môn|thao giảng|dự giờ|giáo án|hội giảng|tổ chuyên môn|kiểm tra định kỳ|thông tư 27)/i.test(lower)) {
       suggestedCategory = 'professional';
     } else if (/(trường tiểu học|hiệu trưởng|ban giám hiệu|lịch công tác|cơ sở vật chất|thi đua)/i.test(lower)) {

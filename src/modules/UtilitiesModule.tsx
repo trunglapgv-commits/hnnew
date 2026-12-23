@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Calendar, Phone, Calculator, BookOpen, Clock, Search, Building, Plus } from 'lucide-react';
 import { useSchool } from '../context/SchoolContext';
+import { LearningMaterialsRepository } from '../components/LearningMaterialsRepository';
 
 interface RoomBooking {
   id: string;
@@ -42,6 +43,34 @@ export function UtilitiesModule() {
       s.email.toLowerCase().includes(q)
     );
   });
+
+  // Resolve real official BGH & Office staff for Duty Roster (zero hardcoded demo names)
+  const dutyRoster = useMemo(() => {
+    const principal =
+      data.staff.find((s) => s.position.toLowerCase().includes('hiệu trưởng') && !s.position.toLowerCase().includes('phó'))
+        ?.fullName || 'Hiệu trưởng';
+    const vps = data.staff
+      .filter((s) => s.position.toLowerCase().includes('phó hiệu trưởng'))
+      .map((s) => s.fullName);
+    const vp1 = vps[0] || principal;
+    const vp2 = vps[1] || vp1;
+    const officeStaff = data.staff
+      .filter(
+        (s) =>
+          s.teamName.toLowerCase().includes('văn phòng') ||
+          s.staffType === 'Nhân viên'
+      )
+      .map((s) => s.fullName);
+    const off1 = officeStaff[0] || 'Tổ Văn phòng';
+    const off2 = officeStaff[1] || off1;
+    return [
+      ['Thứ 2', principal, off1],
+      ['Thứ 3', vp1, off2],
+      ['Thứ 4', vp2, off1],
+      ['Thứ 5', vp1, off2],
+      ['Thứ 6', principal, off1],
+    ];
+  }, [data.staff]);
 
   const evaluateArithmetic = (input: string): number => {
     let pos = 0;
@@ -212,13 +241,7 @@ export function UtilitiesModule() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {[
-                  ['Thứ 2', 'Nguyễn Trung Lập', 'Bùi Thanh Tâm'],
-                  ['Thứ 3', 'Trần Thị Bích Hạnh', 'Trương Thị Kim Chi'],
-                  ['Thứ 4', 'Nguyễn Trung Lập', 'Bùi Thanh Tâm'],
-                  ['Thứ 5', 'Trần Thị Bích Hạnh', 'Trương Thị Kim Chi'],
-                  ['Thứ 6', 'Nguyễn Trung Lập', 'Bùi Thanh Tâm'],
-                ].map(([d, l, s]) => (
+                {dutyRoster.map(([d, l, s]) => (
                   <tr key={d}>
                     <td className="py-2 font-bold text-blue-800">{d}</td>
                     <td className="py-2 font-semibold text-slate-800">{l}</td>
@@ -263,24 +286,7 @@ export function UtilitiesModule() {
         </div>
       )}
 
-      {tab === 'library' && (
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 grid sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
-          {[
-            { title: 'Kho Giáo án GDPT 2018 (Khối 1–5)', count: '145 học liệu', desc: 'Kế hoạch bài dạy chuẩn Công văn 2345 các môn Văn hóa, Tin học, Tiếng Anh.' },
-            { title: 'Ngân hàng Đề kiểm tra Thông tư 27', count: '68 bộ đề', desc: 'Ma trận đề 3 mức độ giữa kỳ và cuối kỳ có đáp án chi tiết.' },
-            { title: 'Thư viện Sáng kiến kinh nghiệm nhà trường', count: '34 SKKN', desc: 'Tuyển tập sáng kiến đạt giải cấp Phường và cấp Tỉnh của giáo viên trường.' },
-            { title: 'Học liệu số STEM & Video bài giảng', count: '52 bài giảng', desc: 'Bài trình chiếu Gamma, Canva, video thí nghiệm khoa học tiểu học.' },
-            { title: 'Mẫu biểu hành chính – Văn thư chuẩn NĐ 30', count: '24 biểu mẫu', desc: 'Mẫu công văn, quyết định, biên bản họp tổ, biên bản sinh hoạt chi bộ.' },
-            { title: 'Tài liệu Phổ cập giáo dục & Xóa mù chữ', count: '12 bộ hồ sơ', desc: 'Biểu mẫu điều tra phổ cập tiểu học phường Hoài Nhơn.' },
-          ].map((item) => (
-            <div key={item.title} className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
-              <div className="text-[11px] font-bold text-blue-800">{item.count}</div>
-              <h3 className="text-sm font-bold text-slate-900">{item.title}</h3>
-              <p className="text-slate-600 leading-relaxed">{item.desc}</p>
-            </div>
-          ))}
-        </div>
-      )}
+      {tab === 'library' && <LearningMaterialsRepository />}
 
       {tab === 'calc' && (
         <div className="bg-white border border-slate-200 rounded-2xl p-6 max-w-md space-y-3 text-xs">
