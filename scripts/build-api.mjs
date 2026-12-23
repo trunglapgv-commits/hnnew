@@ -4,9 +4,15 @@ import path from 'path';
 
 fs.mkdirSync('api', { recursive: true });
 
+// Remove legacy .mjs bundle if present
+const legacyMjs = path.join('api', 'index.mjs');
+if (fs.existsSync(legacyMjs)) {
+  fs.unlinkSync(legacyMjs);
+}
+
 await build({
   entryPoints: ['src/server/vercelEntry.ts'],
-  outfile: 'api/index.mjs',
+  outfile: 'api/index.js',
   bundle: true,
   platform: 'node',
   target: 'node22',
