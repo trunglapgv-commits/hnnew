@@ -154,24 +154,24 @@ function resolvePermissions(user) {
       canManageTeam: () => false
     };
   }
-  const roleSet = new Set(user.roles);
+  const roleSet = new Set(user.roles || []);
   const custom = user.customPermissions || {};
   const hasCustom = (mod, actions) => {
     const list = custom[mod];
     return Array.isArray(list) && actions.some((a) => list.includes(a));
   };
-  const isAdmin = roleSet.has("system_admin");
-  const isPrincipal = roleSet.has("principal");
-  const isLeadership = LEADERSHIP_ROLES.some((r) => roleSet.has(r));
+  const isAdmin = isAdminAccount(user);
+  const isPrincipal = isAdmin || roleSet.has("principal");
+  const isLeadership = isAdmin || LEADERSHIP_ROLES.some((r) => roleSet.has(r));
   const isTeamLeader = roleSet.has("team_leader") || roleSet.has("team_vice_leader");
-  const isTeacherOnly = !isLeadership && !isTeamLeader && !roleSet.has("clerk") && roleSet.has("teacher");
-  const canAccessParty = user.isPartyMember || PARTY_ROLES.some((r) => roleSet.has(r)) || hasCustom("party", ["view", "manage"]);
+  const isTeacherOnly = !isAdmin && !isLeadership && !isTeamLeader && !roleSet.has("clerk") && roleSet.has("teacher");
+  const canAccessParty = isAdmin || user.isPartyMember || PARTY_ROLES.some((r) => roleSet.has(r)) || hasCustom("party", ["view", "manage"]);
   const canManageParty = isAdmin || PARTY_LEADER_ROLES.some((r) => roleSet.has(r)) || hasCustom("party", ["manage", "publish"]);
-  const canPushDispatch = DISPATCH_ADMIN_ROLES.some((r) => roleSet.has(r)) || hasCustom("school", ["publish"]) || hasCustom("professional", ["publish"]) || hasCustom("party", ["publish"]) || hasCustom("directives", ["publish"]);
-  const canPublishAnnouncement = PUBLISHER_ROLES.some((r) => roleSet.has(r)) || canPushDispatch;
-  const canViewAllReadStats = isLeadership || roleSet.has("team_leader") || canManageParty || roleSet.has("clerk") || hasCustom("statistics", ["view", "export"]);
-  const canManageAssets = isLeadership || roleSet.has("clerk") || hasCustom("school", ["manage", "edit"]);
-  const canManageGallery = isLeadership || isTeamLeader || canManageParty || roleSet.has("clerk") || hasCustom("school", ["create", "publish"]);
+  const canPushDispatch = isAdmin || DISPATCH_ADMIN_ROLES.some((r) => roleSet.has(r)) || hasCustom("school", ["publish"]) || hasCustom("professional", ["publish"]) || hasCustom("party", ["publish"]) || hasCustom("directives", ["publish"]);
+  const canPublishAnnouncement = isAdmin || PUBLISHER_ROLES.some((r) => roleSet.has(r)) || canPushDispatch;
+  const canViewAllReadStats = isAdmin || isLeadership || roleSet.has("team_leader") || canManageParty || roleSet.has("clerk") || hasCustom("statistics", ["view", "export"]);
+  const canManageAssets = isAdmin || isLeadership || roleSet.has("clerk") || hasCustom("school", ["manage", "edit"]);
+  const canManageGallery = isAdmin || isLeadership || isTeamLeader || canManageParty || roleSet.has("clerk") || hasCustom("school", ["create", "publish"]);
   const roleGroupLabel = isAdmin ? "Admin" : isLeadership ? "Ban gi\xE1m hi\u1EC7u" : isTeamLeader ? "T\u1ED5 tr\u01B0\u1EDFng" : roleSet.has("teacher") ? "Gi\xE1o vi\xEAn" : "Nh\xE2n vi\xEAn";
   return {
     isAdmin,
@@ -184,8 +184,9 @@ function resolvePermissions(user) {
     canManageParty,
     canPushDispatch,
     canPublishAnnouncement,
-    canApproveAnnouncement: isLeadership || canManageParty || roleSet.has("team_leader") || hasCustom("school", ["approve"]) || hasCustom("professional", ["approve"]) || hasCustom("party", ["approve"]),
+    canApproveAnnouncement: isAdmin || isLeadership || canManageParty || roleSet.has("team_leader") || hasCustom("school", ["approve"]) || hasCustom("professional", ["approve"]) || hasCustom("party", ["approve"]),
     canPublishCategory: (category) => {
+      if (isAdmin) return true;
       if (category === "party") return canManageParty || hasCustom("party", ["publish", "manage"]);
       if (category === "directive") return isLeadership || roleSet.has("clerk") || hasCustom("directives", ["publish", "manage"]);
       if (category === "school") return isLeadership || roleSet.has("clerk") || hasCustom("school", ["publish", "manage"]);
@@ -194,23 +195,24 @@ function resolvePermissions(user) {
       return false;
     },
     canViewAllReadStats,
-    canViewAuditLogs: isLeadership || isTeamLeader || canManageParty || hasCustom("audit_logs", ["view", "manage"]),
-    canExportAuditLogs: isLeadership || hasCustom("audit_logs", ["export", "manage"]),
+    canViewAuditLogs: isAdmin || isLeadership || isTeamLeader || canManageParty || hasCustom("audit_logs", ["view", "manage"]),
+    canExportAuditLogs: isAdmin || isLeadership || hasCustom("audit_logs", ["export", "manage"]),
     canManageBackups: isAdmin || isPrincipal || roleSet.has("party_secretary") || hasCustom("backups", ["manage", "restore"]),
     canManageUsers: isAdmin || hasCustom("system_admin", ["manage"]),
-    canDeleteRecords: isLeadership || hasCustom("school", ["delete"]) || hasCustom("staff", ["delete"]),
-    canRestoreDeletedStudents: isLeadership || hasCustom("backups", ["restore"]),
-    canManageWeeklySchedule: isPrincipal || isAdmin || hasCustom("school", ["manage"]),
+    canDeleteRecords: isAdmin || isLeadership || hasCustom("school", ["delete"]) || hasCustom("staff", ["delete"]),
+    canRestoreDeletedStudents: isAdmin || isLeadership || hasCustom("backups", ["restore"]),
+    canManageWeeklySchedule: isAdmin || isPrincipal || hasCustom("school", ["manage"]),
     canManageAssets,
     canReportEquipmentDefect: true,
     canManageGallery,
     canManageGalleryCategory: (category) => {
+      if (isAdmin) return true;
       if (category === "\u0110\u1EA3ng b\u1ED9") return canManageParty || hasCustom("party", ["publish", "manage"]);
       if (category === "Chuy\xEAn m\xF4n") return isLeadership || isTeamLeader || hasCustom("professional", ["publish", "manage"]);
       return isLeadership || roleSet.has("clerk") || hasCustom("school", ["publish", "manage"]);
     },
     canManageTeam: (teamDepartmentOrName) => {
-      if (isLeadership || hasCustom("professional", ["manage"])) return true;
+      if (isAdmin || isLeadership || hasCustom("professional", ["manage"])) return true;
       if (!isTeamLeader) return false;
       if (!teamDepartmentOrName) return true;
       return user.department.trim().toLowerCase() === teamDepartmentOrName.trim().toLowerCase();
@@ -340,12 +342,48 @@ function inferRolesFromStaff(staff) {
 function syncUsersWithStaff(existingUsers, staffList, schoolYear) {
   const nowIso = (/* @__PURE__ */ new Date()).toISOString();
   const nextUsers = existingUsers.map((u) => {
-    const isAdminAccount2 = u.uid === "u-admin" || u.username?.toLowerCase() === "admin";
+    const isRootAdmin = u.uid === DEFAULT_ADMIN_UID || u.username?.toLowerCase() === DEFAULT_ADMIN_USERNAME;
+    if (isRootAdmin) {
+      const guaranteedRoles = Array.from(
+        /* @__PURE__ */ new Set([
+          ...u.roles || [],
+          "system_admin",
+          "principal",
+          "party_secretary",
+          "teacher"
+        ])
+      );
+      return {
+        ...u,
+        username: DEFAULT_ADMIN_USERNAME,
+        roles: guaranteedRoles,
+        isPartyMember: true,
+        status: "active"
+      };
+    }
     return {
       ...u,
-      username: isAdminAccount2 ? "admin" : (u.email || u.username || "").trim().toLowerCase()
+      username: (u.email || u.username || "").trim().toLowerCase()
     };
   });
+  if (!nextUsers.some((u) => u.uid === DEFAULT_ADMIN_UID || u.username?.toLowerCase() === DEFAULT_ADMIN_USERNAME)) {
+    nextUsers.unshift({
+      id: DEFAULT_ADMIN_UID,
+      uid: DEFAULT_ADMIN_UID,
+      username: DEFAULT_ADMIN_USERNAME,
+      email: "trunglapgv@gmail.com",
+      fullName: "Qu\u1EA3n tr\u1ECB h\u1EC7 th\u1ED1ng (ADMIN)",
+      title: "Qu\u1EA3n tr\u1ECB h\u1EC7 th\u1ED1ng \u2013 To\xE0n quy\u1EC1n cao nh\u1EA5t",
+      department: "Ban qu\u1EA3n tr\u1ECB h\u1EC7 th\u1ED1ng",
+      roles: ["system_admin", "principal", "party_secretary", "teacher"],
+      isPartyMember: true,
+      status: "active",
+      schoolId: SCHOOL_ID,
+      schoolYear,
+      createdBy: DEFAULT_ADMIN_UID,
+      createdAt: nowIso
+    });
+  }
   const findUserIndex = (staff) => {
     const normEmail = (staff.email || "").trim().toLowerCase();
     return nextUsers.findIndex(
@@ -649,7 +687,7 @@ function resolvePartyPermissions(user, partyMembers = [], partyBranches = []) {
   );
   const memberPositions = linkedMember ? normalizePartyPositions(linkedMember) : [];
   const roleSet = new Set(user.roles || []);
-  const isAdmin = roleSet.has("system_admin");
+  const isAdmin = isAdminAccount(user);
   const isPartySecretary = isAdmin || roleSet.has("party_secretary") || memberPositions.includes("B\xED th\u01B0 \u0110\u1EA3ng b\u1ED9");
   const isPartyViceSecretary = roleSet.has("party_vice_secretary") || memberPositions.includes("Ph\xF3 B\xED th\u01B0 \u0110\u1EA3ng b\u1ED9");
   const isPartyCommitteeMember = roleSet.has("party_committee_member") || memberPositions.includes("\u1EE6y vi\xEAn \u0110\u1EA3ng b\u1ED9");
@@ -855,13 +893,20 @@ function validateSuperAdminProtection(params) {
   const { users, targetUid, nextStatus, nextRoles } = params;
   const target = users.find((u) => u.uid === targetUid);
   if (!target) return { ok: false, error: "Kh\xF4ng t\xECm th\u1EA5y t\xE0i kho\u1EA3n." };
-  const targetCurrentlySuperAdmin = target.status !== "inactive" && target.roles.includes("system_admin");
-  if (!targetCurrentlySuperAdmin) return { ok: true };
+  const targetIsRootAdmin = target.uid === DEFAULT_ADMIN_UID || target.username?.toLowerCase() === DEFAULT_ADMIN_USERNAME;
+  const targetCurrentlySuperAdmin = target.status !== "inactive" && isAdminAccount(target);
+  if (!targetCurrentlySuperAdmin && !targetIsRootAdmin) return { ok: true };
   const willStayActive = (nextStatus ?? target.status) !== "inactive";
   const willKeepSuperAdmin = (nextRoles ?? target.roles).includes("system_admin");
+  if (targetIsRootAdmin && (!willStayActive || !willKeepSuperAdmin)) {
+    return {
+      ok: false,
+      error: "T\xE0i kho\u1EA3n qu\u1EA3n tr\u1ECB t\u1ED1i cao (admin) \u0111\u01B0\u1EE3c b\u1EA3o v\u1EC7 to\xE0n quy\u1EC1n tuy\u1EC7t \u0111\u1ED1i \u2014 kh\xF4ng th\u1EC3 kh\xF3a ho\u1EB7c thu h\u1ED3i quy\u1EC1n SUPER ADMIN."
+    };
+  }
   if (willStayActive && willKeepSuperAdmin) return { ok: true };
   const otherActiveSuperAdmins = users.filter(
-    (u) => u.uid !== targetUid && u.status !== "inactive" && u.roles.includes("system_admin")
+    (u) => u.uid !== targetUid && u.status !== "inactive" && isAdminAccount(u)
   );
   if (otherActiveSuperAdmins.length === 0) {
     return {
@@ -992,7 +1037,10 @@ function classifyDemoAndOfficialAccounts(params) {
     const hasDemoName = /\b(demo|test|thử nghiệm|tài khoản mẫu)\b/i.test(`${u.fullName} ${u.username || ""}`);
     const reasons = [];
     let classification = "unclassified";
-    if (isOfficialId && linkedStaff && !hasDemoDomain) {
+    if (isAdminAccount(u)) {
+      classification = "official";
+      reasons.push("T\xE0i kho\u1EA3n qu\u1EA3n tr\u1ECB t\u1ED1i cao ch\xEDnh th\u1EE9c c\u1EE7a h\u1EC7 th\u1ED1ng (SUPER ADMIN).");
+    } else if (isOfficialId && linkedStaff && !hasDemoDomain) {
       classification = "official";
       reasons.push(`Kh\u1EDBp m\xE3 nh\xE2n s\u1EF1 ch\xEDnh th\u1EE9c (${linkedStaff.id}) v\xE0 h\u1ED3 s\u01A1 CBGVNV.`);
       if (isOfficialEmail) reasons.push("Email tr\xF9ng kh\u1EDBp danh s\xE1ch ch\xEDnh th\u1EE9c.");
@@ -5688,7 +5736,7 @@ async function hydrateCloudStateIfStale(force = false) {
         try {
           const parsed = JSON.parse(credTxt);
           if (parsed?.credentials && typeof parsed.credentials === "object") {
-            authStore.credentials = { ...authStore.credentials, ...parsed.credentials };
+            authStore.credentials = { ...parsed.credentials };
             fs2.writeFileSync(AUTH_CRED_FILE, JSON.stringify(authStore, null, 2), "utf8");
           }
         } catch {
@@ -5698,7 +5746,7 @@ async function hydrateCloudStateIfStale(force = false) {
         try {
           const parsed = JSON.parse(sessTxt);
           if (parsed?.sessions && typeof parsed.sessions === "object") {
-            sessionsStore.sessions = { ...sessionsStore.sessions, ...parsed.sessions };
+            sessionsStore.sessions = { ...parsed.sessions };
           }
           if (parsed?.revokedSessionIds && typeof parsed.revokedSessionIds === "object") {
             sessionsStore.revokedSessionIds = {
@@ -5717,7 +5765,7 @@ async function hydrateCloudStateIfStale(force = false) {
         try {
           const parsed = JSON.parse(filesIdxTxt);
           if (parsed?.files && typeof parsed.files === "object") {
-            filesIndex.files = { ...filesIndex.files, ...parsed.files };
+            filesIndex.files = { ...parsed.files };
             fs2.writeFileSync(FILES_INDEX_FILE, JSON.stringify(filesIndex, null, 2), "utf8");
           }
         } catch {
@@ -5993,8 +6041,25 @@ function createBackupSnapshot(params) {
   const dbPayload = JSON.stringify(schoolDb, null, 2);
   const checksumSha256 = crypto.createHash("sha256").update(dbPayload, "utf8").digest("hex");
   const dbBackupPath = path3.join(snapDir, "school-db.backup.json");
+  const filesIdxBackupStr = JSON.stringify(filesIndex, null, 2);
   fs2.writeFileSync(dbBackupPath, dbPayload, "utf8");
-  fs2.writeFileSync(path3.join(snapDir, "files-index.backup.json"), JSON.stringify(filesIndex, null, 2), "utf8");
+  fs2.writeFileSync(path3.join(snapDir, "files-index.backup.json"), filesIdxBackupStr, "utf8");
+  if (isCloudBlobEnabled()) {
+    queueCloudTask(
+      writeCloudText(
+        `backups/${backupId}/school-db.backup.json`,
+        dbPayload,
+        "application/json; charset=utf-8"
+      )
+    );
+    queueCloudTask(
+      writeCloudText(
+        `backups/${backupId}/files-index.backup.json`,
+        filesIdxBackupStr,
+        "application/json; charset=utf-8"
+      )
+    );
+  }
   const docCount = copyDirRecursiveSync(DOC_UPLOADS_DIR, path3.join(snapDir, "uploads", "documents"));
   const galCount = copyDirRecursiveSync(GALLERY_UPLOADS_DIR, path3.join(snapDir, "uploads", "gallery"));
   const matCount = copyDirRecursiveSync(
@@ -6215,15 +6280,23 @@ function verifySecret(password, salt, expectedHash) {
   }
 }
 function ensureSuperAdminCredentialBootstrapped() {
-  if (!authStore.credentials[ADMIN_UID]) {
+  const existing = authStore.credentials[ADMIN_UID];
+  if (!existing) {
     const hashed = hashSecret(DEFAULT_ADMIN_PASSWORD2);
     authStore.credentials[ADMIN_UID] = {
       salt: hashed.salt,
       hash: hashed.hash,
       updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
-      mustChangePassword: true,
+      isDefaultPassword: true,
+      mustChangePassword: false,
       twoFactorEnabled: false
     };
+    writeJsonAtomic(AUTH_CRED_FILE, authStore);
+  } else if (existing.mustChangePassword) {
+    existing.mustChangePassword = false;
+    if (verifySecret(DEFAULT_ADMIN_PASSWORD2, existing.salt, existing.hash)) {
+      existing.isDefaultPassword = true;
+    }
     writeJsonAtomic(AUTH_CRED_FILE, authStore);
   }
 }
@@ -6314,8 +6387,8 @@ function serializeAuthUser(user) {
     roleGroup: perms.roleGroupLabel,
     roles: user.roles,
     isPartyMember: user.isPartyMember,
-    hasCustomPassword: Boolean(cred && !cred.mustChangePassword),
-    mustChangePassword: Boolean(cred?.mustChangePassword),
+    hasCustomPassword: Boolean(cred && !cred.isDefaultPassword && !cred.mustChangePassword),
+    mustChangePassword: false,
     twoFactorEnabled: Boolean(cred?.twoFactorEnabled && cred?.twoFactorSecret)
   };
 }
@@ -6438,13 +6511,14 @@ function createExpressApp() {
       adminClaimed: true,
       accounts: schoolDb.data.users.filter((u) => u.status !== "inactive").map((u) => {
         const perms = resolvePermissions(u);
+        const cred = authStore.credentials[u.uid];
         return {
           uid: u.uid,
           username: isAdminAccount(u) ? ADMIN_USERNAME : u.email.trim().toLowerCase(),
           email: u.email,
           fullName: u.fullName,
           roleGroup: perms.roleGroupLabel,
-          hasCustomPassword: Boolean(authStore.credentials[u.uid])
+          hasCustomPassword: Boolean(cred && !cred.isDefaultPassword && !cred.mustChangePassword)
         };
       })
     });
@@ -6783,7 +6857,7 @@ function createExpressApp() {
   app.get("/api/auth/sessions", (req, res) => {
     const sess = resolveAuthenticatedSession(req);
     if (!sess) return res.status(401).json({ error: "Vui l\xF2ng \u0111\u0103ng nh\u1EADp." });
-    const isSuperAdmin = sess.user.roles.includes("system_admin");
+    const isSuperAdmin = isAdminAccount(sess.user);
     const now = Date.now();
     const list = [];
     for (const [sid, info] of Object.entries(sessionsStore.sessions)) {
@@ -6814,7 +6888,7 @@ function createExpressApp() {
     const targetSid = String(req.params.sid || "").trim();
     const target = sessionsStore.sessions[targetSid];
     if (!target) return res.status(404).json({ error: "Phi\xEAn \u0111\u0103ng nh\u1EADp kh\xF4ng t\u1ED3n t\u1EA1i ho\u1EB7c \u0111\xE3 k\u1EBFt th\xFAc." });
-    const isSuperAdmin = sess.user.roles.includes("system_admin");
+    const isSuperAdmin = isAdminAccount(sess.user);
     if (!isSuperAdmin && target.uid !== sess.user.uid) {
       return res.status(403).json({ error: "B\u1EA1n ch\u1EC9 c\xF3 quy\u1EC1n thu h\u1ED3i phi\xEAn \u0111\u0103ng nh\u1EADp c\u1EE7a ch\xEDnh m\xECnh." });
     }
@@ -6958,6 +7032,7 @@ function createExpressApp() {
       salt: hashed.salt,
       hash: hashed.hash,
       updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      isDefaultPassword: false,
       mustChangePassword: false
     };
     writeJsonAtomic(AUTH_CRED_FILE, authStore);
@@ -6978,18 +7053,61 @@ function createExpressApp() {
   });
   app.post("/api/auth/set-password", (req, res) => {
     const actor = resolveAuthenticatedUser(req);
-    if (!actor || !actor.roles.includes("system_admin")) {
+    if (!actor || !isAdminAccount(actor)) {
       return res.status(403).json({
         error: "Ch\u1EC9 t\xE0i kho\u1EA3n Qu\u1EA3n tr\u1ECB nh\xE0 tr\u01B0\u1EDDng (admin) m\u1EDBi c\xF3 quy\u1EC1n \u0111\u1EB7t l\u1EA1i m\u1EADt kh\u1EA9u."
       });
     }
-    const { targetUid, targetUsername, newPassword, resetToDefault } = req.body ?? {};
+    const { targetUid, targetUsername, newPassword, resetToDefault, resetAllToDefault } = req.body ?? {};
+    if (resetAllToDefault === true) {
+      const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+      const existingAdminCred = authStore.credentials[ADMIN_UID];
+      const adminHashed = hashSecret(DEFAULT_ADMIN_PASSWORD2);
+      authStore.credentials = {
+        [ADMIN_UID]: {
+          ...existingAdminCred || {},
+          salt: adminHashed.salt,
+          hash: adminHashed.hash,
+          updatedAt: nowIso,
+          isDefaultPassword: true,
+          mustChangePassword: false
+        }
+      };
+      writeJsonAtomic(AUTH_CRED_FILE, authStore);
+      appendServerAuditLog({
+        actor,
+        action: "\u0110\u1EB7t l\u1EA1i m\u1EADt kh\u1EA9u m\u1EB7c \u0111\u1ECBnh to\xE0n h\u1EC7 th\u1ED1ng",
+        actionType: "auth_reset_password",
+        module: "Qu\u1EA3n tr\u1ECB h\u1EC7 th\u1ED1ng",
+        targetType: "account",
+        targetId: "ALL",
+        targetLabel: "To\xE0n b\u1ED9 t\xE0i kho\u1EA3n",
+        detail: `SUPER ADMIN kh\xF4i ph\u1EE5c m\u1EADt kh\u1EA9u m\u1EB7c \u0111\u1ECBnh (${DEFAULT_STAFF_PASSWORD2}) cho t\u1EA5t c\u1EA3 ${schoolDb.data.users.length} t\xE0i kho\u1EA3n.`
+      });
+      return res.json({
+        ok: true,
+        message: `\u0110\xE3 \u0111\u1EB7t l\u1EA1i m\u1EADt kh\u1EA9u m\u1EB7c \u0111\u1ECBnh (${DEFAULT_STAFF_PASSWORD2}) cho t\u1EA5t c\u1EA3 t\xE0i kho\u1EA3n.`
+      });
+    }
     const target = typeof targetUid === "string" && schoolDb.data.users.find((u) => u.uid === targetUid) || typeof targetUsername === "string" && findAccountByIdentifier(targetUsername) || void 0;
     if (!target) {
       return res.status(404).json({ error: "Kh\xF4ng t\xECm th\u1EA5y t\xE0i kho\u1EA3n c\u1EA7n \u0111\u1EB7t l\u1EA1i m\u1EADt kh\u1EA9u." });
     }
     if (resetToDefault === true) {
-      delete authStore.credentials[target.uid];
+      if (isAdminAccount(target) && target.uid === ADMIN_UID) {
+        const existingAdminCred = authStore.credentials[ADMIN_UID];
+        const hashed2 = hashSecret(DEFAULT_ADMIN_PASSWORD2);
+        authStore.credentials[ADMIN_UID] = {
+          ...existingAdminCred || {},
+          salt: hashed2.salt,
+          hash: hashed2.hash,
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+          isDefaultPassword: true,
+          mustChangePassword: false
+        };
+      } else {
+        delete authStore.credentials[target.uid];
+      }
       writeJsonAtomic(AUTH_CRED_FILE, authStore);
       const label2 = isAdminAccount(target) ? ADMIN_USERNAME : target.email;
       appendServerAuditLog({
@@ -7000,11 +7118,11 @@ function createExpressApp() {
         targetType: "account",
         targetId: target.uid,
         targetLabel: label2,
-        detail: `Qu\u1EA3n tr\u1ECB vi\xEAn kh\xF4i ph\u1EE5c m\u1EADt kh\u1EA9u m\u1EB7c \u0111\u1ECBnh cho t\xE0i kho\u1EA3n ${target.fullName} (${label2}).`
+        detail: `Qu\u1EA3n tr\u1ECB vi\xEAn kh\xF4i ph\u1EE5c m\u1EADt kh\u1EA9u m\u1EB7c \u0111\u1ECBnh (${DEFAULT_STAFF_PASSWORD2}) cho t\xE0i kho\u1EA3n ${target.fullName} (${label2}).`
       });
       return res.json({
         ok: true,
-        message: `\u0110\xE3 kh\xF4i ph\u1EE5c m\u1EADt kh\u1EA9u m\u1EB7c \u0111\u1ECBnh cho t\xE0i kho\u1EA3n ${label2}.`
+        message: `\u0110\xE3 kh\xF4i ph\u1EE5c m\u1EADt kh\u1EA9u m\u1EB7c \u0111\u1ECBnh (${DEFAULT_STAFF_PASSWORD2}) cho t\xE0i kho\u1EA3n ${label2}.`
       });
     }
     if (typeof newPassword !== "string" || newPassword.trim().length < 6 || newPassword.length > 100) {
@@ -7013,10 +7131,14 @@ function createExpressApp() {
       });
     }
     const hashed = hashSecret(newPassword.trim());
+    const existingTargetCred = authStore.credentials[target.uid];
     authStore.credentials[target.uid] = {
+      ...existingTargetCred || {},
       salt: hashed.salt,
       hash: hashed.hash,
-      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      isDefaultPassword: false,
+      mustChangePassword: false
     };
     writeJsonAtomic(AUTH_CRED_FILE, authStore);
     const label = isAdminAccount(target) ? ADMIN_USERNAME : target.email;
@@ -7026,131 +7148,144 @@ function createExpressApp() {
     });
   });
   app.post("/api/uploads/document", async (req, res) => {
-    const actor = resolveAuthenticatedUser(req);
-    if (!actor) {
-      return res.status(401).json({ error: "Vui l\xF2ng \u0111\u0103ng nh\u1EADp \u0111\u1EC3 t\u1EA3i t\u1EC7p c\xF4ng v\u0103n l\xEAn h\u1EC7 th\u1ED1ng." });
-    }
-    const perms = resolvePermissions(actor);
-    const partyPerms = resolvePartyPermissions(
-      actor,
-      schoolDb.data.partyMembers || [],
-      schoolDb.data.partyBranches || []
-    );
-    const isPartyAttachment = req.body?.category === "party";
-    const canUploadPartyFile = isPartyAttachment && (partyPerms.canManageAllBranches || partyPerms.managedBranchIds.length > 0);
-    if (!perms.canPushDispatch && !perms.canPublishAnnouncement && !canUploadPartyFile) {
-      return res.status(403).json({
-        error: "T\xE0i kho\u1EA3n c\u1EE7a b\u1EA1n kh\xF4ng c\xF3 quy\u1EC1n t\u1EA3i t\u1EC7p \u0111\xEDnh k\xE8m l\xEAn h\u1EC7 th\u1ED1ng."
-      });
-    }
-    const { fileName, mimeType, fileBase64, category } = req.body ?? {};
-    if (typeof fileName !== "string" || !fileName.trim() || typeof fileBase64 !== "string" || !fileBase64.trim()) {
-      return res.status(400).json({ error: "Vui l\xF2ng ch\u1ECDn t\u1EC7p c\xF4ng v\u0103n h\u1EE3p l\u1EC7 \u0111\u1EC3 t\u1EA3i l\xEAn." });
-    }
-    const safeOriginalName = path3.basename(fileName.trim()).replace(/[\r\n\0]/g, "");
-    const ext = path3.extname(safeOriginalName).toLowerCase();
-    if (ext && !ALLOWED_DOCUMENT_EXTS.has(ext)) {
-      return res.status(400).json({
-        error: `\u0110\u1ECBnh d\u1EA1ng t\u1EC7p "${ext}" kh\xF4ng \u0111\u01B0\u1EE3c h\u1ED7 tr\u1EE3. H\u1ED7 tr\u1EE3: PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, TXT, JPG, PNG, ZIP, RAR v\xE0 t\xE0i li\u1EC7u v\u0103n ph\xF2ng th\xF4ng d\u1EE5ng.`
-      });
-    }
-    const cleanBase64 = fileBase64.includes(",") ? fileBase64.split(",")[1] : fileBase64;
-    const buf = Buffer.from(cleanBase64, "base64");
-    if (buf.length === 0) {
-      return res.status(400).json({ error: "T\u1EC7p t\u1EA3i l\xEAn b\u1ECB tr\u1ED1ng (0 byte)." });
-    }
-    if (buf.length > MAX_DOCUMENT_BYTES) {
-      return res.status(413).json({
-        error: "Dung l\u01B0\u1EE3ng t\u1EC7p v\u01B0\u1EE3t qu\xE1 gi\u1EDBi h\u1EA1n t\u1ED1i \u0111a 20MB cho ph\xE9p."
-      });
-    }
-    const fileId = makeServerId("docfile");
-    const safeExt = ext && /^[.][a-z0-9]{1,8}$/.test(ext) ? ext : ".bin";
-    const storedName = `${fileId}${safeExt}`;
-    ensureDataDirs();
-    fs2.writeFileSync(path3.join(DOC_UPLOADS_DIR, storedName), buf);
-    if (isCloudBlobEnabled()) {
-      queueCloudTask(
-        writeCloudBuffer(`uploads/documents/${storedName}`, buf, String(mimeType || "application/octet-stream"))
-      );
-    }
-    let extractedFiles;
-    if (safeExt === ".zip" || safeExt === ".rar") {
-      const inspection = await extractDocumentContent(buf, safeOriginalName, String(mimeType || ""));
-      if (inspection.archiveEntries) {
-        extractedFiles = inspection.archiveEntries.map((e) => e.name);
+    try {
+      const actor = resolveAuthenticatedUser(req);
+      if (!actor) {
+        return res.status(401).json({ error: "Vui l\xF2ng \u0111\u0103ng nh\u1EADp \u0111\u1EC3 t\u1EA3i t\u1EC7p c\xF4ng v\u0103n l\xEAn h\u1EC7 th\u1ED1ng." });
       }
-    }
-    const uploadedAt = (/* @__PURE__ */ new Date()).toISOString();
-    const resolvedCategory = category === "school" || category === "professional" || category === "party" || category === "union" || category === "directive" ? category : "pending";
-    const meta = {
-      id: fileId,
-      kind: "document",
-      storedName,
-      originalName: safeOriginalName,
-      mimeType: String(mimeType || "application/octet-stream"),
-      sizeBytes: buf.length,
-      category: resolvedCategory,
-      uploadedBy: actor.uid,
-      uploadedAt,
-      extractedFiles
-    };
-    filesIndex.files[fileId] = meta;
-    writeJsonAtomic(FILES_INDEX_FILE, filesIndex);
-    const attachment = {
-      id: fileId,
-      fileName: safeOriginalName,
-      mimeType: meta.mimeType,
-      sizeBytes: buf.length,
-      url: `/api/files/documents/${fileId}`,
-      uploadedAt,
-      extractedFiles
-    };
-    return res.json({
-      ok: true,
-      attachment
-    });
-  });
-  app.get("/api/files/documents/:fileId", async (req, res) => {
-    const fileId = String(req.params.fileId || "").trim();
-    if (!/^[a-zA-Z0-9_-]{4,80}$/.test(fileId)) {
-      return res.status(400).json({ error: "M\xE3 t\u1EC7p kh\xF4ng h\u1EE3p l\u1EC7." });
-    }
-    const meta = filesIndex.files[fileId];
-    if (!meta || meta.kind !== "document") {
-      return res.status(404).json({ error: "Kh\xF4ng t\xECm th\u1EA5y t\u1EC7p c\xF4ng v\u0103n \u0111\xEDnh k\xE8m." });
-    }
-    const actor = resolveAuthenticatedUser(req);
-    const linkedAnn = meta.announcementId ? schoolDb.data.announcements.find((a) => a.id === meta.announcementId) : schoolDb.data.announcements.find((a) => a.attachment?.id === fileId);
-    const effectiveCategory = linkedAnn?.category || meta.category;
-    if (effectiveCategory === "party") {
-      if (!actor || !resolvePermissions(actor).canAccessParty) {
+      const perms = resolvePermissions(actor);
+      const partyPerms = resolvePartyPermissions(
+        actor,
+        schoolDb.data.partyMembers || [],
+        schoolDb.data.partyBranches || []
+      );
+      const isPartyAttachment = req.body?.category === "party";
+      const canUploadPartyFile = isPartyAttachment && (partyPerms.canManageAllBranches || partyPerms.managedBranchIds.length > 0);
+      if (!perms.canPushDispatch && !perms.canPublishAnnouncement && !canUploadPartyFile) {
         return res.status(403).json({
-          error: "T\u1EC7p c\xF4ng v\u0103n \u0110\u1EA3ng b\u1ED9 \u0111\u01B0\u1EE3c b\u1EA3o m\u1EADt ri\xEAng. Ch\u1EC9 \u0110\u1EA3ng vi\xEAn \u0111\u01B0\u1EE3c ph\xE2n quy\u1EC1n m\u1EDBi c\xF3 quy\u1EC1n xem/t\u1EA3i."
+          error: "T\xE0i kho\u1EA3n c\u1EE7a b\u1EA1n kh\xF4ng c\xF3 quy\u1EC1n t\u1EA3i t\u1EC7p \u0111\xEDnh k\xE8m l\xEAn h\u1EC7 th\u1ED1ng."
         });
       }
-    } else if (meta.category === "pending" && (!actor || actor.uid !== meta.uploadedBy)) {
-      return res.status(403).json({ error: "T\u1EC7p ch\u01B0a \u0111\u01B0\u1EE3c c\xF4ng b\u1ED1." });
-    } else if (!actor) {
-      return res.status(401).json({
-        error: "Vui l\xF2ng \u0111\u0103ng nh\u1EADp t\xE0i kho\u1EA3n nh\xE0 tr\u01B0\u1EDDng \u0111\u1EC3 xem ho\u1EB7c t\u1EA3i t\u1EC7p c\xF4ng v\u0103n \u0111\xEDnh k\xE8m."
+      const { fileName, mimeType, fileBase64, category } = req.body ?? {};
+      if (typeof fileName !== "string" || !fileName.trim() || typeof fileBase64 !== "string" || !fileBase64.trim()) {
+        return res.status(400).json({ error: "Vui l\xF2ng ch\u1ECDn t\u1EC7p c\xF4ng v\u0103n h\u1EE3p l\u1EC7 \u0111\u1EC3 t\u1EA3i l\xEAn." });
+      }
+      const safeOriginalName = path3.basename(fileName.trim()).replace(/[\r\n\0]/g, "");
+      const ext = path3.extname(safeOriginalName).toLowerCase();
+      if (ext && !ALLOWED_DOCUMENT_EXTS.has(ext)) {
+        return res.status(400).json({
+          error: `\u0110\u1ECBnh d\u1EA1ng t\u1EC7p "${ext}" kh\xF4ng \u0111\u01B0\u1EE3c h\u1ED7 tr\u1EE3. H\u1ED7 tr\u1EE3: PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, TXT, JPG, PNG, ZIP, RAR v\xE0 t\xE0i li\u1EC7u v\u0103n ph\xF2ng th\xF4ng d\u1EE5ng.`
+        });
+      }
+      const cleanBase64 = fileBase64.includes(",") ? fileBase64.split(",")[1] : fileBase64;
+      const buf = Buffer.from(cleanBase64, "base64");
+      if (buf.length === 0) {
+        return res.status(400).json({ error: "T\u1EC7p t\u1EA3i l\xEAn b\u1ECB tr\u1ED1ng (0 byte)." });
+      }
+      if (buf.length > MAX_DOCUMENT_BYTES) {
+        return res.status(413).json({
+          error: "Dung l\u01B0\u1EE3ng t\u1EC7p v\u01B0\u1EE3t qu\xE1 gi\u1EDBi h\u1EA1n t\u1ED1i \u0111a 20MB cho ph\xE9p."
+        });
+      }
+      const fileId = makeServerId("docfile");
+      const safeExt = ext && /^[.][a-z0-9]{1,8}$/.test(ext) ? ext : ".bin";
+      const storedName = `${fileId}${safeExt}`;
+      ensureDataDirs();
+      fs2.writeFileSync(path3.join(DOC_UPLOADS_DIR, storedName), buf);
+      if (isCloudBlobEnabled()) {
+        queueCloudTask(
+          writeCloudBuffer(`uploads/documents/${storedName}`, buf, String(mimeType || "application/octet-stream"))
+        );
+      }
+      let extractedFiles;
+      if (safeExt === ".zip" || safeExt === ".rar") {
+        try {
+          const inspection = await extractDocumentContent(buf, safeOriginalName, String(mimeType || ""));
+          if (inspection.archiveEntries) {
+            extractedFiles = inspection.archiveEntries.map((e) => e.name);
+          }
+        } catch {
+        }
+      }
+      const uploadedAt = (/* @__PURE__ */ new Date()).toISOString();
+      const resolvedCategory = category === "school" || category === "professional" || category === "party" || category === "union" || category === "directive" ? category : "pending";
+      const meta = {
+        id: fileId,
+        kind: "document",
+        storedName,
+        originalName: safeOriginalName,
+        mimeType: String(mimeType || "application/octet-stream"),
+        sizeBytes: buf.length,
+        category: resolvedCategory,
+        uploadedBy: actor.uid,
+        uploadedAt,
+        extractedFiles
+      };
+      filesIndex.files[fileId] = meta;
+      writeJsonAtomic(FILES_INDEX_FILE, filesIndex);
+      const attachment = {
+        id: fileId,
+        fileName: safeOriginalName,
+        mimeType: meta.mimeType,
+        sizeBytes: buf.length,
+        url: `/api/files/documents/${fileId}`,
+        uploadedAt,
+        extractedFiles
+      };
+      return res.json({
+        ok: true,
+        attachment
       });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "L\u1ED7i kh\xF4ng x\xE1c \u0111\u1ECBnh khi t\u1EA3i t\u1EC7p c\xF4ng v\u0103n.";
+      return res.status(500).json({ error: msg });
     }
-    const fullPath = path3.join(DOC_UPLOADS_DIR, path3.basename(meta.storedName));
-    await ensureLocalFileFromCloud(fullPath, `uploads/documents/${path3.basename(meta.storedName)}`);
-    if (!fs2.existsSync(fullPath)) {
-      return res.status(404).json({ error: "T\u1EC7p c\xF4ng v\u0103n kh\xF4ng c\xF2n t\u1ED3n t\u1EA1i tr\xEAn m\xE1y ch\u1EE7 l\u01B0u tr\u1EEF." });
+  });
+  app.get("/api/files/documents/:fileId", async (req, res) => {
+    try {
+      const fileId = String(req.params.fileId || "").trim();
+      if (!/^[a-zA-Z0-9_-]{4,80}$/.test(fileId)) {
+        return res.status(400).json({ error: "M\xE3 t\u1EC7p kh\xF4ng h\u1EE3p l\u1EC7." });
+      }
+      const meta = filesIndex.files[fileId];
+      if (!meta || meta.kind !== "document") {
+        return res.status(404).json({ error: "Kh\xF4ng t\xECm th\u1EA5y t\u1EC7p c\xF4ng v\u0103n \u0111\xEDnh k\xE8m." });
+      }
+      const actor = resolveAuthenticatedUser(req);
+      const linkedAnn = meta.announcementId ? schoolDb.data.announcements.find((a) => a.id === meta.announcementId) : schoolDb.data.announcements.find((a) => a.attachment?.id === fileId);
+      const effectiveCategory = linkedAnn?.category || meta.category;
+      if (effectiveCategory === "party") {
+        if (!actor || !resolvePermissions(actor).canAccessParty) {
+          return res.status(403).json({
+            error: "T\u1EC7p c\xF4ng v\u0103n \u0110\u1EA3ng b\u1ED9 \u0111\u01B0\u1EE3c b\u1EA3o m\u1EADt ri\xEAng. Ch\u1EC9 \u0110\u1EA3ng vi\xEAn \u0111\u01B0\u1EE3c ph\xE2n quy\u1EC1n m\u1EDBi c\xF3 quy\u1EC1n xem/t\u1EA3i."
+          });
+        }
+      } else if (meta.category === "pending" && (!actor || actor.uid !== meta.uploadedBy && !isAdminAccount(actor))) {
+        return res.status(403).json({ error: "T\u1EC7p ch\u01B0a \u0111\u01B0\u1EE3c c\xF4ng b\u1ED1." });
+      } else if (!actor) {
+        return res.status(401).json({
+          error: "Vui l\xF2ng \u0111\u0103ng nh\u1EADp t\xE0i kho\u1EA3n nh\xE0 tr\u01B0\u1EDDng \u0111\u1EC3 xem ho\u1EB7c t\u1EA3i t\u1EC7p c\xF4ng v\u0103n \u0111\xEDnh k\xE8m."
+        });
+      }
+      const fullPath = path3.join(DOC_UPLOADS_DIR, path3.basename(meta.storedName));
+      await ensureLocalFileFromCloud(fullPath, `uploads/documents/${path3.basename(meta.storedName)}`);
+      if (!fs2.existsSync(fullPath)) {
+        return res.status(404).json({ error: "T\u1EC7p c\xF4ng v\u0103n kh\xF4ng c\xF2n t\u1ED3n t\u1EA1i tr\xEAn m\xE1y ch\u1EE7 l\u01B0u tr\u1EEF." });
+      }
+      const isPreview = req.query.preview === "1";
+      const dispositionType = isPreview ? "inline" : "attachment";
+      const encodedName = encodeURIComponent(meta.originalName);
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Content-Type", meta.mimeType || "application/octet-stream");
+      res.setHeader(
+        "Content-Disposition",
+        `${dispositionType}; filename="${meta.originalName.replace(/["\\\r\n]/g, "_")}"; filename*=UTF-8''${encodedName}`
+      );
+      return res.sendFile(fullPath);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "L\u1ED7i khi t\u1EA3i t\u1EC7p c\xF4ng v\u0103n.";
+      return res.status(500).json({ error: msg });
     }
-    const isPreview = req.query.preview === "1";
-    const dispositionType = isPreview ? "inline" : "attachment";
-    const encodedName = encodeURIComponent(meta.originalName);
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Content-Type", meta.mimeType || "application/octet-stream");
-    res.setHeader(
-      "Content-Disposition",
-      `${dispositionType}; filename="${meta.originalName.replace(/["\\\r\n]/g, "_")}"; filename*=UTF-8''${encodedName}`
-    );
-    return res.sendFile(fullPath);
   });
   app.post("/api/ai/analyze-document", async (req, res) => {
     try {
@@ -8444,50 +8579,56 @@ ${combinedText}` : "H\xE3y \u0111\u1ECDc tr\u1EF1c ti\u1EBFp t\u1EC7p \u0111\xED
       snapshots: backupsIndex.snapshots
     });
   });
-  app.post("/api/backups/:id/preview", (req, res) => {
-    const actor = resolveAuthenticatedUser(req);
-    if (!actor) return res.status(401).json({ error: "Vui l\xF2ng \u0111\u0103ng nh\u1EADp." });
-    const perms = resolvePermissions(actor);
-    if (!perms.canManageBackups) {
-      return res.status(403).json({ error: "Ch\u1EC9 Qu\u1EA3n tr\u1ECB vi\xEAn / Hi\u1EC7u tr\u01B0\u1EDFng m\u1EDBi c\xF3 quy\u1EC1n ki\u1EC3m tra b\u1EA3n sao l\u01B0u." });
+  app.post("/api/backups/:id/preview", async (req, res) => {
+    try {
+      const actor = resolveAuthenticatedUser(req);
+      if (!actor) return res.status(401).json({ error: "Vui l\xF2ng \u0111\u0103ng nh\u1EADp." });
+      const perms = resolvePermissions(actor);
+      if (!perms.canManageBackups) {
+        return res.status(403).json({ error: "Ch\u1EC9 Qu\u1EA3n tr\u1ECB vi\xEAn / Hi\u1EC7u tr\u01B0\u1EDFng m\u1EDBi c\xF3 quy\u1EC1n ki\u1EC3m tra b\u1EA3n sao l\u01B0u." });
+      }
+      const backupId = path3.basename(String(req.params.id || ""));
+      const snap = backupsIndex.snapshots.find((s) => s.id === backupId);
+      if (!snap) return res.status(404).json({ error: "Kh\xF4ng t\xECm th\u1EA5y phi\xEAn b\u1EA3n sao l\u01B0u." });
+      const dbBackupPath = path3.join(BACKUPS_DIR, backupId, "school-db.backup.json");
+      await ensureLocalFileFromCloud(dbBackupPath, `backups/${backupId}/school-db.backup.json`);
+      if (!fs2.existsSync(dbBackupPath)) {
+        return res.status(404).json({ error: "T\u1EC7p sao l\u01B0u kh\xF4ng c\xF2n t\u1ED3n t\u1EA1i tr\xEAn ph\xE2n v\xF9ng l\u01B0u tr\u1EEF." });
+      }
+      const raw = fs2.readFileSync(dbBackupPath, "utf8");
+      const actualChecksum = crypto.createHash("sha256").update(raw, "utf8").digest("hex");
+      const integrityValid = actualChecksum === snap.checksumSha256;
+      const parsed = JSON.parse(raw);
+      return res.json({
+        ok: true,
+        integrityValid,
+        snapshot: snap,
+        currentCounts: {
+          campuses: schoolDb.data.campuses.length,
+          classes: schoolDb.data.classes.length,
+          students: schoolDb.data.students.filter((s) => s.status !== "deleted").length,
+          staff: schoolDb.data.staff.length,
+          announcements: schoolDb.data.announcements.length,
+          equipmentReports: (schoolDb.data.equipmentReports || []).length,
+          auditLogs: schoolDb.data.auditLogs.length
+        },
+        backupCounts: {
+          campuses: parsed.data.campuses.length,
+          classes: parsed.data.classes.length,
+          students: parsed.data.students.filter((s) => s.status !== "deleted").length,
+          staff: parsed.data.staff.length,
+          announcements: parsed.data.announcements.length,
+          equipmentReports: (parsed.data.equipmentReports || []).length,
+          auditLogs: parsed.data.auditLogs.length
+        },
+        attachmentsRecoverable: snap.attachmentsCount
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "L\u1ED7i ki\u1EC3m tra b\u1EA3n sao l\u01B0u.";
+      return res.status(500).json({ error: msg });
     }
-    const backupId = path3.basename(String(req.params.id || ""));
-    const snap = backupsIndex.snapshots.find((s) => s.id === backupId);
-    if (!snap) return res.status(404).json({ error: "Kh\xF4ng t\xECm th\u1EA5y phi\xEAn b\u1EA3n sao l\u01B0u." });
-    const dbBackupPath = path3.join(BACKUPS_DIR, backupId, "school-db.backup.json");
-    if (!fs2.existsSync(dbBackupPath)) {
-      return res.status(404).json({ error: "T\u1EC7p sao l\u01B0u kh\xF4ng c\xF2n t\u1ED3n t\u1EA1i tr\xEAn ph\xE2n v\xF9ng l\u01B0u tr\u1EEF." });
-    }
-    const raw = fs2.readFileSync(dbBackupPath, "utf8");
-    const actualChecksum = crypto.createHash("sha256").update(raw, "utf8").digest("hex");
-    const integrityValid = actualChecksum === snap.checksumSha256;
-    const parsed = JSON.parse(raw);
-    return res.json({
-      ok: true,
-      integrityValid,
-      snapshot: snap,
-      currentCounts: {
-        campuses: schoolDb.data.campuses.length,
-        classes: schoolDb.data.classes.length,
-        students: schoolDb.data.students.filter((s) => s.status !== "deleted").length,
-        staff: schoolDb.data.staff.length,
-        announcements: schoolDb.data.announcements.length,
-        equipmentReports: (schoolDb.data.equipmentReports || []).length,
-        auditLogs: schoolDb.data.auditLogs.length
-      },
-      backupCounts: {
-        campuses: parsed.data.campuses.length,
-        classes: parsed.data.classes.length,
-        students: parsed.data.students.filter((s) => s.status !== "deleted").length,
-        staff: parsed.data.staff.length,
-        announcements: parsed.data.announcements.length,
-        equipmentReports: (parsed.data.equipmentReports || []).length,
-        auditLogs: parsed.data.auditLogs.length
-      },
-      attachmentsRecoverable: snap.attachmentsCount
-    });
   });
-  app.post("/api/backups/:id/restore", (req, res) => {
+  app.post("/api/backups/:id/restore", async (req, res) => {
     const actor = resolveAuthenticatedUser(req);
     if (!actor) return res.status(401).json({ error: "Vui l\xF2ng \u0111\u0103ng nh\u1EADp." });
     const perms = resolvePermissions(actor);
@@ -8502,6 +8643,14 @@ ${combinedText}` : "H\xE3y \u0111\u1ECDc tr\u1EF1c ti\u1EBFp t\u1EC7p \u0111\xED
     if (!snap) return res.status(404).json({ error: "Kh\xF4ng t\xECm th\u1EA5y phi\xEAn b\u1EA3n sao l\u01B0u \u0111\u1EC3 ph\u1EE5c h\u1ED3i." });
     const snapDir = path3.join(BACKUPS_DIR, backupId);
     const dbBackupPath = path3.join(snapDir, "school-db.backup.json");
+    try {
+      await ensureLocalFileFromCloud(dbBackupPath, `backups/${backupId}/school-db.backup.json`);
+      await ensureLocalFileFromCloud(
+        path3.join(snapDir, "files-index.backup.json"),
+        `backups/${backupId}/files-index.backup.json`
+      );
+    } catch {
+    }
     if (!fs2.existsSync(dbBackupPath)) {
       return res.status(404).json({ error: "T\u1EC7p sao l\u01B0u b\u1ECB thi\u1EBFu tr\xEAn h\u1EC7 th\u1ED1ng l\u01B0u tr\u1EEF \u0111\u1ED9c l\u1EADp." });
     }
@@ -8609,17 +8758,23 @@ ${combinedText}` : "H\xE3y \u0111\u1ECDc tr\u1EF1c ti\u1EBFp t\u1EC7p \u0111\xED
       });
     }
   });
-  app.get("/api/backups/:id/download", (req, res) => {
-    const actor = resolveAuthenticatedUser(req);
-    if (!actor || !resolvePermissions(actor).canManageBackups) {
-      return res.status(403).json({ error: "Kh\xF4ng c\xF3 quy\u1EC1n t\u1EA3i b\u1EA3n sao l\u01B0u." });
+  app.get("/api/backups/:id/download", async (req, res) => {
+    try {
+      const actor = resolveAuthenticatedUser(req);
+      if (!actor || !resolvePermissions(actor).canManageBackups) {
+        return res.status(403).json({ error: "Kh\xF4ng c\xF3 quy\u1EC1n t\u1EA3i b\u1EA3n sao l\u01B0u." });
+      }
+      const backupId = path3.basename(String(req.params.id || ""));
+      const dbBackupPath = path3.join(BACKUPS_DIR, backupId, "school-db.backup.json");
+      await ensureLocalFileFromCloud(dbBackupPath, `backups/${backupId}/school-db.backup.json`);
+      if (!fs2.existsSync(dbBackupPath)) return res.status(404).json({ error: "Kh\xF4ng t\xECm th\u1EA5y b\u1EA3n sao l\u01B0u." });
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="EDU_HOAINHON_${backupId}.json"`);
+      return res.sendFile(dbBackupPath);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "L\u1ED7i t\u1EA3i b\u1EA3n sao l\u01B0u.";
+      return res.status(500).json({ error: msg });
     }
-    const backupId = path3.basename(String(req.params.id || ""));
-    const dbBackupPath = path3.join(BACKUPS_DIR, backupId, "school-db.backup.json");
-    if (!fs2.existsSync(dbBackupPath)) return res.status(404).json({ error: "Kh\xF4ng t\xECm th\u1EA5y b\u1EA3n sao l\u01B0u." });
-    res.setHeader("Content-Type", "application/json; charset=utf-8");
-    res.setHeader("Content-Disposition", `attachment; filename="EDU_HOAINHON_${backupId}.json"`);
-    return res.sendFile(dbBackupPath);
   });
   app.delete("/api/backups/:id", (req, res) => {
     const actor = resolveAuthenticatedUser(req);
@@ -8706,6 +8861,9 @@ ${combinedText}` : "H\xE3y \u0111\u1ECDc tr\u1EF1c ti\u1EBFp t\u1EC7p \u0111\xED
       const imageId = makeServerId("img");
       const storedName = `${imageId}${validFmt.ext}`;
       fs2.writeFileSync(path3.join(GALLERY_UPLOADS_DIR, storedName), buf);
+      if (isCloudBlobEnabled()) {
+        queueCloudTask(writeCloudBuffer(`uploads/gallery/${storedName}`, buf, validFmt.mime));
+      }
       filesIndex.files[imageId] = {
         id: imageId,
         kind: "gallery",
@@ -8765,31 +8923,36 @@ ${combinedText}` : "H\xE3y \u0111\u1ECDc tr\u1EF1c ti\u1EBFp t\u1EC7p \u0111\xED
     });
   });
   app.get("/api/files/gallery/:imageId", async (req, res) => {
-    const imageId = String(req.params.imageId || "").trim();
-    if (!/^[a-zA-Z0-9_-]{4,80}$/.test(imageId)) {
-      return res.status(400).json({ error: "M\xE3 h\xECnh \u1EA3nh kh\xF4ng h\u1EE3p l\u1EC7." });
-    }
-    const meta = filesIndex.files[imageId];
-    if (!meta || meta.kind !== "gallery") {
-      return res.status(404).json({ error: "Kh\xF4ng t\xECm th\u1EA5y h\xECnh \u1EA3nh." });
-    }
-    if (meta.category === "\u0110\u1EA3ng b\u1ED9") {
-      const actor = resolveAuthenticatedUser(req);
-      if (!actor || !resolvePermissions(actor).canAccessParty) {
-        return res.status(403).json({
-          error: "H\xECnh \u1EA3nh thu\u1ED9c m\u1EE5c \u0110\u1EA3ng b\u1ED9 ch\u1EC9 hi\u1EC3n th\u1ECB v\u1EDBi t\xE0i kho\u1EA3n \u0110\u1EA3ng vi\xEAn \u0111\u01B0\u1EE3c ph\xE2n quy\u1EC1n."
-        });
+    try {
+      const imageId = String(req.params.imageId || "").trim();
+      if (!/^[a-zA-Z0-9_-]{4,80}$/.test(imageId)) {
+        return res.status(400).json({ error: "M\xE3 h\xECnh \u1EA3nh kh\xF4ng h\u1EE3p l\u1EC7." });
       }
+      const meta = filesIndex.files[imageId];
+      if (!meta || meta.kind !== "gallery") {
+        return res.status(404).json({ error: "Kh\xF4ng t\xECm th\u1EA5y h\xECnh \u1EA3nh." });
+      }
+      if (meta.category === "\u0110\u1EA3ng b\u1ED9") {
+        const actor = resolveAuthenticatedUser(req);
+        if (!actor || !resolvePermissions(actor).canAccessParty) {
+          return res.status(403).json({
+            error: "H\xECnh \u1EA3nh thu\u1ED9c m\u1EE5c \u0110\u1EA3ng b\u1ED9 ch\u1EC9 hi\u1EC3n th\u1ECB v\u1EDBi t\xE0i kho\u1EA3n \u0110\u1EA3ng vi\xEAn \u0111\u01B0\u1EE3c ph\xE2n quy\u1EC1n."
+          });
+        }
+      }
+      const fullPath = path3.join(GALLERY_UPLOADS_DIR, path3.basename(meta.storedName));
+      await ensureLocalFileFromCloud(fullPath, `uploads/gallery/${path3.basename(meta.storedName)}`);
+      if (!fs2.existsSync(fullPath)) {
+        return res.status(404).json({ error: "H\xECnh \u1EA3nh kh\xF4ng t\u1ED3n t\u1EA1i tr\xEAn m\xE1y ch\u1EE7." });
+      }
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "private, max-age=3600");
+      res.setHeader("Content-Type", meta.mimeType || "image/jpeg");
+      return res.sendFile(fullPath);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "L\u1ED7i khi t\u1EA3i h\xECnh \u1EA3nh.";
+      return res.status(500).json({ error: msg });
     }
-    const fullPath = path3.join(GALLERY_UPLOADS_DIR, path3.basename(meta.storedName));
-    await ensureLocalFileFromCloud(fullPath, `uploads/gallery/${path3.basename(meta.storedName)}`);
-    if (!fs2.existsSync(fullPath)) {
-      return res.status(404).json({ error: "H\xECnh \u1EA3nh kh\xF4ng t\u1ED3n t\u1EA1i tr\xEAn m\xE1y ch\u1EE7." });
-    }
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Cache-Control", "private, max-age=3600");
-    res.setHeader("Content-Type", meta.mimeType || "image/jpeg");
-    return res.sendFile(fullPath);
   });
   const resolvePartyAttachmentFromId = (attachmentId, note) => {
     if (typeof attachmentId !== "string" || !attachmentId.trim()) return void 0;
@@ -11116,35 +11279,40 @@ ${combinedText}` : "H\xE3y \u0111\u1ECDc tr\u1EF1c ti\u1EBFp t\u1EC7p \u0111\xED
     return res.json({ ok: true, material: restored, storage: computeLearningStorageStats(), version, updatedAt });
   });
   const handleLearningMaterialStream = async (req, res, mode) => {
-    const actor = resolveAuthenticatedUser(req);
-    if (!actor) return res.status(401).json({ error: "Vui l\xF2ng \u0111\u0103ng nh\u1EADp \u0111\u1EC3 truy c\u1EADp h\u1ECDc li\u1EC7u n\u1ED9i b\u1ED9." });
-    const perms = resolvePermissions(actor);
-    const matId = String(req.params.id || "");
-    const item = (schoolDb.data.learningMaterials || []).find((m) => m.id === matId);
-    if (!item) return res.status(404).json({ error: "Kh\xF4ng t\xECm th\u1EA5y h\u1ECDc li\u1EC7u." });
-    if (!canUserAccessLearningMaterial(actor, item, perms)) {
-      return res.status(403).json({ error: "B\u1EA1n kh\xF4ng c\xF3 quy\u1EC1n truy c\u1EADp h\u1ECDc li\u1EC7u n\u1ED9i b\u1ED9 n\xE0y." });
+    try {
+      const actor = resolveAuthenticatedUser(req);
+      if (!actor) return res.status(401).json({ error: "Vui l\xF2ng \u0111\u0103ng nh\u1EADp \u0111\u1EC3 truy c\u1EADp h\u1ECDc li\u1EC7u n\u1ED9i b\u1ED9." });
+      const perms = resolvePermissions(actor);
+      const matId = String(req.params.id || "");
+      const item = (schoolDb.data.learningMaterials || []).find((m) => m.id === matId);
+      if (!item) return res.status(404).json({ error: "Kh\xF4ng t\xECm th\u1EA5y h\u1ECDc li\u1EC7u." });
+      if (!canUserAccessLearningMaterial(actor, item, perms)) {
+        return res.status(403).json({ error: "B\u1EA1n kh\xF4ng c\xF3 quy\u1EC1n truy c\u1EADp h\u1ECDc li\u1EC7u n\u1ED9i b\u1ED9 n\xE0y." });
+      }
+      const safeStorageKey = path3.basename(item.storageKey);
+      const diskPath = path3.join(LEARNING_MATERIALS_UPLOADS_DIR, safeStorageKey);
+      await ensureLocalFileFromCloud(diskPath, `uploads/learning-materials/${safeStorageKey}`);
+      if (!fs2.existsSync(diskPath)) {
+        return res.status(404).json({ error: "T\u1EC7p v\u1EADt l\xFD kh\xF4ng t\u1ED3n t\u1EA1i tr\xEAn kho l\u01B0u tr\u1EEF." });
+      }
+      if (mode === "download") {
+        item.downloadCount = (item.downloadCount || 0) + 1;
+        writeJsonAtomic(SCHOOL_DB_FILE, schoolDb);
+      }
+      const inlineSafe = mode === "preview" && [".pdf", ".jpg", ".jpeg", ".png", ".webp", ".mp4", ".mov", ".mp3", ".wav", ".txt"].includes(item.ext);
+      const encodedName = encodeURIComponent(item.fileName);
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("Content-Type", item.mimeType || "application/octet-stream");
+      res.setHeader(
+        "Content-Disposition",
+        `${inlineSafe ? "inline" : "attachment"}; filename*=UTF-8''${encodedName}`
+      );
+      return fs2.createReadStream(diskPath).pipe(res);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "L\u1ED7i khi truy xu\u1EA5t t\u1EC7p h\u1ECDc li\u1EC7u.";
+      return res.status(500).json({ error: msg });
     }
-    const safeStorageKey = path3.basename(item.storageKey);
-    const diskPath = path3.join(LEARNING_MATERIALS_UPLOADS_DIR, safeStorageKey);
-    await ensureLocalFileFromCloud(diskPath, `uploads/learning-materials/${safeStorageKey}`);
-    if (!fs2.existsSync(diskPath)) {
-      return res.status(404).json({ error: "T\u1EC7p v\u1EADt l\xFD kh\xF4ng t\u1ED3n t\u1EA1i tr\xEAn kho l\u01B0u tr\u1EEF." });
-    }
-    if (mode === "download") {
-      item.downloadCount = (item.downloadCount || 0) + 1;
-      writeJsonAtomic(SCHOOL_DB_FILE, schoolDb);
-    }
-    const inlineSafe = mode === "preview" && [".pdf", ".jpg", ".jpeg", ".png", ".webp", ".mp4", ".mov", ".mp3", ".wav", ".txt"].includes(item.ext);
-    const encodedName = encodeURIComponent(item.fileName);
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Cache-Control", "private, no-store");
-    res.setHeader("Content-Type", item.mimeType || "application/octet-stream");
-    res.setHeader(
-      "Content-Disposition",
-      `${inlineSafe ? "inline" : "attachment"}; filename*=UTF-8''${encodedName}`
-    );
-    return fs2.createReadStream(diskPath).pipe(res);
   };
   app.get(
     "/api/learning-materials/:id/download",
@@ -11488,6 +11656,20 @@ ${combinedText}` : "H\xE3y \u0111\u1ECDc tr\u1EF1c ti\u1EBFp t\u1EC7p \u0111\xED
     res.setHeader("Cache-Control", "no-cache");
     res.setHeader("Connection", "keep-alive");
     res.flushHeaders?.();
+    if (IS_VERCEL) {
+      res.write(
+        `retry: 45000
+event: connected
+data: ${JSON.stringify({
+          mode: "serverless",
+          version: schoolDb.version,
+          updatedAt: schoolDb.updatedAt
+        })}
+
+`
+      );
+      return res.end();
+    }
     const sub = {
       id: crypto.randomBytes(8).toString("hex"),
       res
@@ -11495,7 +11677,11 @@ ${combinedText}` : "H\xE3y \u0111\u1ECDc tr\u1EF1c ti\u1EBFp t\u1EC7p \u0111\xED
     sseSubscribers.add(sub);
     res.write(
       `event: connected
-data: ${JSON.stringify({ version: schoolDb.version, updatedAt: schoolDb.updatedAt })}
+data: ${JSON.stringify({
+        mode: "realtime",
+        version: schoolDb.version,
+        updatedAt: schoolDb.updatedAt
+      })}
 
 `
     );

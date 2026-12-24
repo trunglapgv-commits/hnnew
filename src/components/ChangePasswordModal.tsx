@@ -158,29 +158,25 @@ export function ChangePasswordModal({ onClose }: ChangePasswordModalProps) {
             <KeyRound className="h-5 w-5" />
             <div>
               <h3 className="text-sm font-extrabold uppercase">
-                {mustChangePassword
-                  ? 'Bắt buộc đổi mật khẩu lần đầu'
-                  : 'Bảo mật tài khoản, 2FA & Phiên đăng nhập'}
+                Bảo mật tài khoản, Đổi mật khẩu & 2FA
               </h3>
               <p className="text-[11px] text-sky-100">
                 {currentUser.fullName} · TK: {loginAccountLabel}
               </p>
             </div>
           </div>
-          {!mustChangePassword && (
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Đóng cửa sổ bảo mật tài khoản"
-              className="rounded-full p-1 hover:bg-white/20 cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng cửa sổ bảo mật tài khoản"
+            className="rounded-full p-1 hover:bg-white/20 cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
 
-        {/* Sub-tabs (hidden during mandatory first-login password change) */}
-        {!mustChangePassword && authToken && !isPreviewSession && (
+        {/* Sub-tabs */}
+        {authToken && !isPreviewSession && (
           <div className="flex border-b border-slate-200 bg-slate-50 px-4 pt-2 gap-1 text-xs">
             {[
               { id: 'password' as const, label: 'Đổi mật khẩu', icon: KeyRound },
@@ -216,7 +212,7 @@ export function ChangePasswordModal({ onClose }: ChangePasswordModalProps) {
             <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-950 font-semibold">
               <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
               <span>
-                Tài khoản quản trị cấp cao (SUPER ADMIN) đang sử dụng mật khẩu khởi tạo. Theo chính sách bảo mật bắt buộc, bạn cần đổi sang mật khẩu riêng mạnh trước khi tiếp tục sử dụng hệ thống.
+                Tài khoản đang sử dụng mật khẩu mặc định. Khuyến nghị đổi sang mật khẩu riêng và bật xác thực 2 lớp (2FA) khi thuận tiện — bạn vẫn có thể đóng hộp thoại này để tiếp tục làm việc bình thường.
               </span>
             </div>
           )}
@@ -338,15 +334,13 @@ export function ChangePasswordModal({ onClose }: ChangePasswordModalProps) {
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                {!mustChangePassword && (
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="rounded-lg border border-slate-300 bg-white px-4 py-2 font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  >
-                    Đóng
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-lg border border-slate-300 bg-white px-4 py-2 font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Đóng
+                </button>
                 <button
                   type="submit"
                   disabled={submitting}

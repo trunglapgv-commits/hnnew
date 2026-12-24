@@ -2031,7 +2031,7 @@ test('SUPER ADMIN protection prevents locking or stripping the last active SUPER
   });
   assert.equal(lockLast.ok, false);
 
-  // When a second active SUPER ADMIN exists, modifying the first is allowed
+  // Root admin (`u-admin`) is permanently protected; a secondary SUPER ADMIN (`u-admin-2`) can be modified safely
   const withTwoAdmins: UserProfile[] = [
     ...users,
     { ...sampleUsers[1], uid: 'u-admin-2', roles: ['system_admin'], status: 'active' },
@@ -2043,12 +2043,21 @@ test('SUPER ADMIN protection prevents locking or stripping the last active SUPER
       nextRoles: ['teacher'],
       nextStatus: 'active',
     }).ok,
+    false
+  );
+  assert.equal(
+    validateSuperAdminProtection({
+      users: withTwoAdmins,
+      targetUid: 'u-admin-2',
+      nextRoles: ['teacher'],
+      nextStatus: 'active',
+    }).ok,
     true
   );
   assert.equal(
     validateSuperAdminProtection({
       users: withTwoAdmins,
-      targetUid: 'u-admin',
+      targetUid: 'u-admin-2',
       nextRoles: ['system_admin'],
       nextStatus: 'inactive',
     }).ok,
@@ -2373,6 +2382,68 @@ test('Nguyễn Đức Dư (st-012) dual independent positions (Hiệu trưởng 
   assert.equal(matchesVietnameseSearch('Nguyễn Đức Dư - Hiệu trưởng', 'nguyen duc du'), true);
   assert.equal(matchesVietnameseSearch('Nguyễn Đức Dư - Hiệu trưởng', 'hieu truong'), true);
   assert.equal(matchesVietnameseSearch('Nguyễn Đức Dư - Hiệu trưởng', 'pho hieu truong'), false);
+});
+
+test('Root admin account holds absolute highest full permissions and unified Hoainhon2026@ default password', () => {
+  assert.equal(DEFAULT_ADMIN_PASSWORD, 'Hoainhon2026@');
+  assert.equal(DEFAULT_STAFF_PASSWORD, 'Hoainhon2026@');
+
+  const seed = createInitialSchoolData();
+  const adminUser = seed.users.find((u) => u.uid === 'u-admin')!;
+  assert.ok(adminUser);
+  assert.equal(adminUser.username, 'admin');
+  assert.equal(adminUser.status, 'active');
+
+  // Even if someone passes a stripped root admin into syncUsersWithStaff, full roles & active status are enforced
+  const resynced = syncUsersWithStaff(
+    [{ ...adminUser, roles: ['teacher'], isPartyMember: false, status: 'inactive' }],
+    seed.staff,
+    '2026-2027'
+  );
+  const hardenedAdmin = resynced.find((u) => u.uid === 'u-admin')!;
+  assert.equal(hardenedAdmin.status, 'active');
+  assert.equal(hardenedAdmin.isPartyMember, true);
+  assert.equal(hardenedAdmin.roles.includes('system_admin'), true);
+  assert.equal(hardenedAdmin.roles.includes('principal'), true);
+  assert.equal(hardenedAdmin.roles.includes('party_secretary'), true);
+
+  // Full permissions across every school & Party domain
+  const perms = resolvePermissions(hardenedAdmin);
+  assert.equal(perms.isAdmin, true);
+  assert.equal(perms.isPrincipal, true);
+  assert.equal(perms.isLeadership, true);
+  assert.equal(perms.canManageUsers, true);
+  assert.equal(perms.canManageBackups, true);
+  assert.equal(perms.canAccessParty, true);
+  assert.equal(perms.canManageParty, true);
+  assert.equal(perms.canDeleteRecords, true);
+  assert.equal(perms.canPublishCategory('school'), true);
+  assert.equal(perms.canPublishCategory('professional'), true);
+  assert.equal(perms.canPublishCategory('party'), true);
+  assert.equal(perms.canManageGalleryCategory('Nhà trường'), true);
+  assert.equal(perms.canManageGalleryCategory('Chuyên môn'), true);
+  assert.equal(perms.canManageGalleryCategory('Đảng bộ'), true);
+
+  const partyPerms = resolvePartyPermissions(hardenedAdmin, seed.partyMembers, seed.partyBranches);
+  assert.equal(partyPerms.canAccessParty, true);
+  assert.equal(partyPerms.canManagePartyStructure, true);
+  assert.equal(partyPerms.canManageAllBranches, true);
+  assert.equal(partyPerms.canExportFullCccd, true);
+  assert.equal(partyPerms.canManagePartyBackups, true);
+
+  // Root admin can never be locked or stripped of system_admin even if another system_admin exists
+  const withSecondAdmin = [
+    hardenedAdmin,
+    { ...seed.users[1], roles: ['system_admin' as const] },
+  ];
+  assert.equal(
+    validateSuperAdminProtection({ users: withSecondAdmin, targetUid: 'u-admin', nextStatus: 'inactive' }).ok,
+    false
+  );
+  assert.equal(
+    validateSuperAdminProtection({ users: withSecondAdmin, targetUid: 'u-admin', nextRoles: ['teacher'] }).ok,
+    false
+  );
 });
 
 

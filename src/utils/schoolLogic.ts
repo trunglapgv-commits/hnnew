@@ -163,38 +163,40 @@ export function resolvePermissions(user: UserProfile | null): ResolvedPermission
     };
   }
 
-  const roleSet = new Set<RoleCode>(user.roles);
+  const roleSet = new Set<RoleCode>(user.roles || []);
   const custom = user.customPermissions || {};
   const hasCustom = (mod: PermissionModuleKey, actions: PermissionActionKey[]) => {
     const list = custom[mod];
     return Array.isArray(list) && actions.some((a) => list.includes(a));
   };
 
-  const isAdmin = roleSet.has('system_admin');
-  const isPrincipal = roleSet.has('principal');
-  const isLeadership = LEADERSHIP_ROLES.some((r) => roleSet.has(r));
+  const isAdmin = isAdminAccount(user);
+  const isPrincipal = isAdmin || roleSet.has('principal');
+  const isLeadership = isAdmin || LEADERSHIP_ROLES.some((r) => roleSet.has(r));
   const isTeamLeader = roleSet.has('team_leader') || roleSet.has('team_vice_leader');
-  const isTeacherOnly = !isLeadership && !isTeamLeader && !roleSet.has('clerk') && roleSet.has('teacher');
+  const isTeacherOnly = !isAdmin && !isLeadership && !isTeamLeader && !roleSet.has('clerk') && roleSet.has('teacher');
   const canAccessParty =
-    user.isPartyMember || PARTY_ROLES.some((r) => roleSet.has(r)) || hasCustom('party', ['view', 'manage']);
+    isAdmin || user.isPartyMember || PARTY_ROLES.some((r) => roleSet.has(r)) || hasCustom('party', ['view', 'manage']);
   const canManageParty =
     isAdmin || PARTY_LEADER_ROLES.some((r) => roleSet.has(r)) || hasCustom('party', ['manage', 'publish']);
   const canPushDispatch =
+    isAdmin ||
     DISPATCH_ADMIN_ROLES.some((r) => roleSet.has(r)) ||
     hasCustom('school', ['publish']) ||
     hasCustom('professional', ['publish']) ||
     hasCustom('party', ['publish']) ||
     hasCustom('directives', ['publish']);
-  const canPublishAnnouncement = PUBLISHER_ROLES.some((r) => roleSet.has(r)) || canPushDispatch;
+  const canPublishAnnouncement = isAdmin || PUBLISHER_ROLES.some((r) => roleSet.has(r)) || canPushDispatch;
   const canViewAllReadStats =
+    isAdmin ||
     isLeadership ||
     roleSet.has('team_leader') ||
     canManageParty ||
     roleSet.has('clerk') ||
     hasCustom('statistics', ['view', 'export']);
-  const canManageAssets = isLeadership || roleSet.has('clerk') || hasCustom('school', ['manage', 'edit']);
+  const canManageAssets = isAdmin || isLeadership || roleSet.has('clerk') || hasCustom('school', ['manage', 'edit']);
   const canManageGallery =
-    isLeadership || isTeamLeader || canManageParty || roleSet.has('clerk') || hasCustom('school', ['create', 'publish']);
+    isAdmin || isLeadership || isTeamLeader || canManageParty || roleSet.has('clerk') || hasCustom('school', ['create', 'publish']);
 
   const roleGroupLabel: PrimaryRoleGroup = isAdmin
     ? 'Admin'
@@ -218,6 +220,7 @@ export function resolvePermissions(user: UserProfile | null): ResolvedPermission
     canPushDispatch,
     canPublishAnnouncement,
     canApproveAnnouncement:
+      isAdmin ||
       isLeadership ||
       canManageParty ||
       roleSet.has('team_leader') ||
@@ -225,6 +228,7 @@ export function resolvePermissions(user: UserProfile | null): ResolvedPermission
       hasCustom('professional', ['approve']) ||
       hasCustom('party', ['approve']),
     canPublishCategory: (category: AnnouncementCategory) => {
+      if (isAdmin) return true;
       if (category === 'party') return canManageParty || hasCustom('party', ['publish', 'manage']);
       if (category === 'directive') return isLeadership || roleSet.has('clerk') || hasCustom('directives', ['publish', 'manage']);
       if (category === 'school') return isLeadership || roleSet.has('clerk') || hasCustom('school', ['publish', 'manage']);
@@ -233,23 +237,24 @@ export function resolvePermissions(user: UserProfile | null): ResolvedPermission
       return false;
     },
     canViewAllReadStats,
-    canViewAuditLogs: isLeadership || isTeamLeader || canManageParty || hasCustom('audit_logs', ['view', 'manage']),
-    canExportAuditLogs: isLeadership || hasCustom('audit_logs', ['export', 'manage']),
+    canViewAuditLogs: isAdmin || isLeadership || isTeamLeader || canManageParty || hasCustom('audit_logs', ['view', 'manage']),
+    canExportAuditLogs: isAdmin || isLeadership || hasCustom('audit_logs', ['export', 'manage']),
     canManageBackups: isAdmin || isPrincipal || roleSet.has('party_secretary') || hasCustom('backups', ['manage', 'restore']),
     canManageUsers: isAdmin || hasCustom('system_admin', ['manage']),
-    canDeleteRecords: isLeadership || hasCustom('school', ['delete']) || hasCustom('staff', ['delete']),
-    canRestoreDeletedStudents: isLeadership || hasCustom('backups', ['restore']),
-    canManageWeeklySchedule: isPrincipal || isAdmin || hasCustom('school', ['manage']),
+    canDeleteRecords: isAdmin || isLeadership || hasCustom('school', ['delete']) || hasCustom('staff', ['delete']),
+    canRestoreDeletedStudents: isAdmin || isLeadership || hasCustom('backups', ['restore']),
+    canManageWeeklySchedule: isAdmin || isPrincipal || hasCustom('school', ['manage']),
     canManageAssets,
     canReportEquipmentDefect: true,
     canManageGallery,
     canManageGalleryCategory: (category: ActivityPhotoCategory) => {
+      if (isAdmin) return true;
       if (category === 'Đảng bộ') return canManageParty || hasCustom('party', ['publish', 'manage']);
       if (category === 'Chuyên môn') return isLeadership || isTeamLeader || hasCustom('professional', ['publish', 'manage']);
       return isLeadership || roleSet.has('clerk') || hasCustom('school', ['publish', 'manage']);
     },
     canManageTeam: (teamDepartmentOrName?: string) => {
-      if (isLeadership || hasCustom('professional', ['manage'])) return true;
+      if (isAdmin || isLeadership || hasCustom('professional', ['manage'])) return true;
       if (!isTeamLeader) return false;
       if (!teamDepartmentOrName) return true;
       return user.department.trim().toLowerCase() === teamDepartmentOrName.trim().toLowerCase();
@@ -2202,12 +2207,49 @@ export function syncUsersWithStaff(
 ): UserProfile[] {
   const nowIso = new Date().toISOString();
   const nextUsers: UserProfile[] = existingUsers.map((u) => {
-    const isAdminAccount = u.uid === 'u-admin' || u.username?.toLowerCase() === 'admin';
+    const isRootAdmin = u.uid === DEFAULT_ADMIN_UID || u.username?.toLowerCase() === DEFAULT_ADMIN_USERNAME;
+    if (isRootAdmin) {
+      const guaranteedRoles = Array.from(
+        new Set<RoleCode>([
+          ...(u.roles || []),
+          'system_admin',
+          'principal',
+          'party_secretary',
+          'teacher',
+        ])
+      );
+      return {
+        ...u,
+        username: DEFAULT_ADMIN_USERNAME,
+        roles: guaranteedRoles,
+        isPartyMember: true,
+        status: 'active',
+      };
+    }
     return {
       ...u,
-      username: isAdminAccount ? 'admin' : (u.email || u.username || '').trim().toLowerCase(),
+      username: (u.email || u.username || '').trim().toLowerCase(),
     };
   });
+
+  if (!nextUsers.some((u) => u.uid === DEFAULT_ADMIN_UID || u.username?.toLowerCase() === DEFAULT_ADMIN_USERNAME)) {
+    nextUsers.unshift({
+      id: DEFAULT_ADMIN_UID,
+      uid: DEFAULT_ADMIN_UID,
+      username: DEFAULT_ADMIN_USERNAME,
+      email: 'trunglapgv@gmail.com',
+      fullName: 'Quản trị hệ thống (ADMIN)',
+      title: 'Quản trị hệ thống – Toàn quyền cao nhất',
+      department: 'Ban quản trị hệ thống',
+      roles: ['system_admin', 'principal', 'party_secretary', 'teacher'],
+      isPartyMember: true,
+      status: 'active',
+      schoolId: SCHOOL_ID,
+      schoolYear,
+      createdBy: DEFAULT_ADMIN_UID,
+      createdAt: nowIso,
+    });
+  }
 
   const findUserIndex = (staff: StaffMember): number => {
     const normEmail = (staff.email || '').trim().toLowerCase();
@@ -2878,7 +2920,7 @@ export function resolvePartyPermissions(
 
   const memberPositions = linkedMember ? normalizePartyPositions(linkedMember) : [];
   const roleSet = new Set<RoleCode>(user.roles || []);
-  const isAdmin = roleSet.has('system_admin');
+  const isAdmin = isAdminAccount(user);
   const isPartySecretary =
     isAdmin || roleSet.has('party_secretary') || memberPositions.includes('Bí thư Đảng bộ');
   const isPartyViceSecretary =
@@ -3301,16 +3343,25 @@ export function validateSuperAdminProtection(params: {
   const target = users.find((u) => u.uid === targetUid);
   if (!target) return { ok: false, error: 'Không tìm thấy tài khoản.' };
 
+  const targetIsRootAdmin =
+    target.uid === DEFAULT_ADMIN_UID || target.username?.toLowerCase() === DEFAULT_ADMIN_USERNAME;
   const targetCurrentlySuperAdmin =
-    target.status !== 'inactive' && target.roles.includes('system_admin');
-  if (!targetCurrentlySuperAdmin) return { ok: true };
+    target.status !== 'inactive' && isAdminAccount(target);
+  if (!targetCurrentlySuperAdmin && !targetIsRootAdmin) return { ok: true };
 
   const willStayActive = (nextStatus ?? target.status) !== 'inactive';
   const willKeepSuperAdmin = (nextRoles ?? target.roles).includes('system_admin');
+  if (targetIsRootAdmin && (!willStayActive || !willKeepSuperAdmin)) {
+    return {
+      ok: false,
+      error:
+        'Tài khoản quản trị tối cao (admin) được bảo vệ toàn quyền tuyệt đối — không thể khóa hoặc thu hồi quyền SUPER ADMIN.',
+    };
+  }
   if (willStayActive && willKeepSuperAdmin) return { ok: true };
 
   const otherActiveSuperAdmins = users.filter(
-    (u) => u.uid !== targetUid && u.status !== 'inactive' && u.roles.includes('system_admin')
+    (u) => u.uid !== targetUid && u.status !== 'inactive' && isAdminAccount(u)
   );
   if (otherActiveSuperAdmins.length === 0) {
     return {
@@ -4129,7 +4180,10 @@ export function classifyDemoAndOfficialAccounts(params: {
     const reasons: string[] = [];
     let classification: DemoAuditClassification = 'unclassified';
 
-    if (isOfficialId && linkedStaff && !hasDemoDomain) {
+    if (isAdminAccount(u)) {
+      classification = 'official';
+      reasons.push('Tài khoản quản trị tối cao chính thức của hệ thống (SUPER ADMIN).');
+    } else if (isOfficialId && linkedStaff && !hasDemoDomain) {
       classification = 'official';
       reasons.push(`Khớp mã nhân sự chính thức (${linkedStaff.id}) và hồ sơ CBGVNV.`);
       if (isOfficialEmail) reasons.push('Email trùng khớp danh sách chính thức.');

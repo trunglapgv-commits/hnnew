@@ -483,9 +483,9 @@ export function AdminModule() {
                         <td className="py-3 px-4 whitespace-nowrap">
                           <div className="font-bold text-slate-900 flex items-center gap-1.5">
                             <span>{u.fullName}</span>
-                            {u.roles.includes('system_admin') && (
+                            {(u.uid === 'u-admin' || u.username === 'admin' || u.roles.includes('system_admin')) && (
                               <span className="rounded bg-blue-900 px-1.5 py-0.5 text-[9px] font-extrabold text-white">
-                                SUPER ADMIN
+                                SUPER ADMIN · TOÀN QUYỀN
                               </span>
                             )}
                           </div>
@@ -679,7 +679,7 @@ export function AdminModule() {
                                         await adminResetUserPassword(u.uid, { resetToDefault: true });
                                         setResettingUserId(null);
                                       }}
-                                      title="Khôi phục về mật khẩu khởi tạo"
+                                      title="Khôi phục về mật khẩu mặc định (Hoainhon2026@)"
                                       className="inline-flex items-center gap-1 px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold rounded-md disabled:opacity-50 cursor-pointer"
                                     >
                                       <RotateCcw className="w-3 h-3" />

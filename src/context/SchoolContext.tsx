@@ -1052,9 +1052,6 @@ export function SchoolProvider({ children }: { children: React.ReactNode }) {
                 resolvedUid = String(meBody.user.uid);
                 setMustChangePassword(Boolean(meBody.user.mustChangePassword));
                 setTwoFactorEnabled(Boolean(meBody.user.twoFactorEnabled));
-                if (meBody.user.mustChangePassword) {
-                  setShowChangePasswordModal(true);
-                }
               } else {
                 saveStoredAuthToken(null);
               }
@@ -1123,10 +1120,29 @@ export function SchoolProvider({ children }: { children: React.ReactNode }) {
 
     void bootstrapSession();
 
-    // Real-time Server-Sent Events subscription for direct live sync across devices/tabs
+    // Real-time Server-Sent Events subscription (switches to lightweight polling automatically on Vercel Serverless)
     let eventSource: EventSource | null = null;
+    let serverlessPollInterval: number | null = null;
     try {
       eventSource = new EventSource('/api/events');
+      eventSource.addEventListener('connected', (ev) => {
+        try {
+          const payload = JSON.parse((ev as MessageEvent).data || '{}') as { mode?: string };
+          if (payload.mode === 'serverless') {
+            eventSource?.close();
+            eventSource = null;
+            if (!serverlessPollInterval) {
+              serverlessPollInterval = window.setInterval(() => {
+                if (document.visibilityState === 'visible' && navigator.onLine) {
+                  void fetchStateFromServer();
+                }
+              }, 45000);
+            }
+          }
+        } catch {
+          // ignore
+        }
+      });
       eventSource.addEventListener('state_updated', (ev) => {
         try {
           const payload = JSON.parse((ev as MessageEvent).data || '{}') as {
@@ -1270,6 +1286,7 @@ export function SchoolProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener('beforeunload', handleBeforeUnload);
       unsub();
       eventSource?.close();
+      if (serverlessPollInterval) window.clearInterval(serverlessPollInterval);
       bc?.close();
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
@@ -1601,9 +1618,6 @@ export function SchoolProvider({ children }: { children: React.ReactNode }) {
       setIsPreviewSession(false);
       setMustChangePassword(Boolean(body?.user?.mustChangePassword));
       setTwoFactorEnabled(Boolean(body?.user?.twoFactorEnabled));
-      if (body?.user?.mustChangePassword) {
-        setShowChangePasswordModal(true);
-      }
 
       const loadedState = await fetchStateFromServer(token);
       const userList = loadedState?.users || dataRef.current.users;
@@ -1789,19 +1803,21 @@ export function SchoolProvider({ children }: { children: React.ReactNode }) {
   const logout = async () => {
     const activeTok = authTokenRef.current;
     if (activeTok && !isLocalSessionToken(activeTok)) {
-      fetch('/api/auth/logout', {
+      await fetch('/api/auth/logout', {
         method: 'POST',
         headers: { Authorization: `Bearer ${activeTok}` },
       }).catch(() => {});
     }
     if (firebaseUser) {
-      await signOutFirebase();
+      await signOutFirebase().catch(() => {});
     }
     saveStoredAuthToken(null);
     authTokenRef.current = null;
     setAuthToken(null);
     setServerAuthUserId(null);
     setIsPreviewSession(false);
+    setMustChangePassword(false);
+    setTwoFactorEnabled(false);
     setShowChangePasswordModal(false);
     setActiveModule('dashboard');
     setAnnouncementListCategory(null);

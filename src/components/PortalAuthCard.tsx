@@ -439,10 +439,10 @@ export function PortalAuthCard({ usernameInputRef, onOpenPublish }: PortalAuthCa
               <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-2.5 space-y-1">
                 <p className="font-bold text-blue-900">Quy định tài khoản đăng nhập:</p>
                 <p>
-                  • <strong>Quản trị hệ thống (SUPER ADMIN):</strong> Đăng nhập bằng tài khoản <code className="font-mono font-bold">admin</code> với mật khẩu bảo mật được bàn giao riêng (bắt buộc đổi mật khẩu ngay lần đăng nhập đầu tiên và hỗ trợ bật 2FA).
+                  • <strong>Quản trị hệ thống cao nhất (SUPER ADMIN):</strong> Đăng nhập bằng tài khoản <code className="font-mono font-bold">admin</code> (toàn quyền quản trị mọi phân hệ, hỗ trợ tự đổi mật khẩu và bật xác thực 2 lớp 2FA).
                 </p>
                 <p>
-                  • <strong>Toàn bộ Cán bộ, Giáo viên, Nhân viên:</strong> Tên đăng nhập là <strong>Email công vụ</strong> trong hồ sơ nhân sự. Mật khẩu cấp lần đầu được Văn phòng nhà trường thông báo nội bộ và nhân sự tự đổi ngay sau khi đăng nhập.
+                  • <strong>Toàn bộ Cán bộ, Giáo viên, Nhân viên:</strong> Tên đăng nhập là <strong>Email</strong> trong hồ sơ nhân sự. Mật khẩu mặc định chung do Nhà trường quy định và nhân sự có thể tự đổi mật khẩu bất cứ lúc nào sau khi đăng nhập.
                 </p>
               </div>
               <p>

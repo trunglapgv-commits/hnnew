@@ -147,6 +147,7 @@ interface StoredCredential {
   salt: string;
   hash: string;
   updatedAt: string;
+  isDefaultPassword?: boolean;
   mustChangePassword?: boolean;
   twoFactorEnabled?: boolean;
   twoFactorSecret?: string;
@@ -472,7 +473,7 @@ async function hydrateCloudStateIfStale(force = false) {
         try {
           const parsed = JSON.parse(credTxt) as Partial<PersistedAuthStore>;
           if (parsed?.credentials && typeof parsed.credentials === 'object') {
-            authStore.credentials = { ...authStore.credentials, ...parsed.credentials };
+            authStore.credentials = { ...parsed.credentials };
             fs.writeFileSync(AUTH_CRED_FILE, JSON.stringify(authStore, null, 2), 'utf8');
           }
         } catch {
@@ -484,7 +485,7 @@ async function hydrateCloudStateIfStale(force = false) {
         try {
           const parsed = JSON.parse(sessTxt) as Partial<ActiveSessionsStore>;
           if (parsed?.sessions && typeof parsed.sessions === 'object') {
-            sessionsStore.sessions = { ...sessionsStore.sessions, ...parsed.sessions };
+            sessionsStore.sessions = { ...parsed.sessions };
           }
           if (parsed?.revokedSessionIds && typeof parsed.revokedSessionIds === 'object') {
             sessionsStore.revokedSessionIds = {
@@ -506,7 +507,7 @@ async function hydrateCloudStateIfStale(force = false) {
         try {
           const parsed = JSON.parse(filesIdxTxt) as Partial<FilesIndexStore>;
           if (parsed?.files && typeof parsed.files === 'object') {
-            filesIndex.files = { ...filesIndex.files, ...parsed.files };
+            filesIndex.files = { ...parsed.files };
             fs.writeFileSync(FILES_INDEX_FILE, JSON.stringify(filesIndex, null, 2), 'utf8');
           }
         } catch {
@@ -835,8 +836,25 @@ function createBackupSnapshot(params: {
   const checksumSha256 = crypto.createHash('sha256').update(dbPayload, 'utf8').digest('hex');
 
   const dbBackupPath = path.join(snapDir, 'school-db.backup.json');
+  const filesIdxBackupStr = JSON.stringify(filesIndex, null, 2);
   fs.writeFileSync(dbBackupPath, dbPayload, 'utf8');
-  fs.writeFileSync(path.join(snapDir, 'files-index.backup.json'), JSON.stringify(filesIndex, null, 2), 'utf8');
+  fs.writeFileSync(path.join(snapDir, 'files-index.backup.json'), filesIdxBackupStr, 'utf8');
+  if (isCloudBlobEnabled()) {
+    queueCloudTask(
+      writeCloudText(
+        `backups/${backupId}/school-db.backup.json`,
+        dbPayload,
+        'application/json; charset=utf-8'
+      )
+    );
+    queueCloudTask(
+      writeCloudText(
+        `backups/${backupId}/files-index.backup.json`,
+        filesIdxBackupStr,
+        'application/json; charset=utf-8'
+      )
+    );
+  }
 
   // Copy attachment directories independently for true attachment recovery
   const docCount = copyDirRecursiveSync(DOC_UPLOADS_DIR, path.join(snapDir, 'uploads', 'documents'));
@@ -1115,15 +1133,24 @@ function verifySecret(password: string, salt: string, expectedHash: string): boo
 }
 
 function ensureSuperAdminCredentialBootstrapped() {
-  if (!authStore.credentials[ADMIN_UID]) {
+  const existing = authStore.credentials[ADMIN_UID];
+  if (!existing) {
     const hashed = hashSecret(DEFAULT_ADMIN_PASSWORD);
     authStore.credentials[ADMIN_UID] = {
       salt: hashed.salt,
       hash: hashed.hash,
       updatedAt: new Date().toISOString(),
-      mustChangePassword: true,
+      isDefaultPassword: true,
+      mustChangePassword: false,
       twoFactorEnabled: false,
     };
+    writeJsonAtomic(AUTH_CRED_FILE, authStore);
+  } else if (existing.mustChangePassword) {
+    // Clear legacy blocking mustChangePassword flag so SUPER ADMIN can immediately work with default password
+    existing.mustChangePassword = false;
+    if (verifySecret(DEFAULT_ADMIN_PASSWORD, existing.salt, existing.hash)) {
+      existing.isDefaultPassword = true;
+    }
     writeJsonAtomic(AUTH_CRED_FILE, authStore);
   }
 }
@@ -1243,8 +1270,8 @@ function serializeAuthUser(user: UserProfile) {
     roleGroup: perms.roleGroupLabel,
     roles: user.roles,
     isPartyMember: user.isPartyMember,
-    hasCustomPassword: Boolean(cred && !cred.mustChangePassword),
-    mustChangePassword: Boolean(cred?.mustChangePassword),
+    hasCustomPassword: Boolean(cred && !cred.isDefaultPassword && !cred.mustChangePassword),
+    mustChangePassword: false,
     twoFactorEnabled: Boolean(cred?.twoFactorEnabled && cred?.twoFactorSecret),
   };
 }
@@ -1401,13 +1428,14 @@ function createExpressApp(): express.Express {
         .filter((u) => u.status !== 'inactive')
         .map((u) => {
           const perms = resolvePermissions(u);
+          const cred = authStore.credentials[u.uid];
           return {
             uid: u.uid,
             username: isAdminAccount(u) ? ADMIN_USERNAME : u.email.trim().toLowerCase(),
             email: u.email,
             fullName: u.fullName,
             roleGroup: perms.roleGroupLabel,
-            hasCustomPassword: Boolean(authStore.credentials[u.uid]),
+            hasCustomPassword: Boolean(cred && !cred.isDefaultPassword && !cred.mustChangePassword),
           };
         }),
     });
@@ -1790,7 +1818,7 @@ function createExpressApp(): express.Express {
   app.get('/api/auth/sessions', (req, res) => {
     const sess = resolveAuthenticatedSession(req);
     if (!sess) return res.status(401).json({ error: 'Vui lòng đăng nhập.' });
-    const isSuperAdmin = sess.user.roles.includes('system_admin');
+    const isSuperAdmin = isAdminAccount(sess.user);
     const now = Date.now();
     const list: ActiveSessionInfo[] = [];
     for (const [sid, info] of Object.entries(sessionsStore.sessions)) {
@@ -1822,7 +1850,7 @@ function createExpressApp(): express.Express {
     const targetSid = String(req.params.sid || '').trim();
     const target = sessionsStore.sessions[targetSid];
     if (!target) return res.status(404).json({ error: 'Phiên đăng nhập không tồn tại hoặc đã kết thúc.' });
-    const isSuperAdmin = sess.user.roles.includes('system_admin');
+    const isSuperAdmin = isAdminAccount(sess.user);
     if (!isSuperAdmin && target.uid !== sess.user.uid) {
       return res.status(403).json({ error: 'Bạn chỉ có quyền thu hồi phiên đăng nhập của chính mình.' });
     }
@@ -1978,6 +2006,7 @@ function createExpressApp(): express.Express {
       salt: hashed.salt,
       hash: hashed.hash,
       updatedAt: new Date().toISOString(),
+      isDefaultPassword: false,
       mustChangePassword: false,
     };
     writeJsonAtomic(AUTH_CRED_FILE, authStore);
@@ -2001,13 +2030,45 @@ function createExpressApp(): express.Express {
 
   app.post('/api/auth/set-password', (req, res) => {
     const actor = resolveAuthenticatedUser(req);
-    if (!actor || !actor.roles.includes('system_admin')) {
+    if (!actor || !isAdminAccount(actor)) {
       return res.status(403).json({
         error: 'Chỉ tài khoản Quản trị nhà trường (admin) mới có quyền đặt lại mật khẩu.',
       });
     }
 
-    const { targetUid, targetUsername, newPassword, resetToDefault } = req.body ?? {};
+    const { targetUid, targetUsername, newPassword, resetToDefault, resetAllToDefault } = req.body ?? {};
+
+    if (resetAllToDefault === true) {
+      const nowIso = new Date().toISOString();
+      const existingAdminCred = authStore.credentials[ADMIN_UID];
+      const adminHashed = hashSecret(DEFAULT_ADMIN_PASSWORD);
+      authStore.credentials = {
+        [ADMIN_UID]: {
+          ...(existingAdminCred || {}),
+          salt: adminHashed.salt,
+          hash: adminHashed.hash,
+          updatedAt: nowIso,
+          isDefaultPassword: true,
+          mustChangePassword: false,
+        },
+      };
+      writeJsonAtomic(AUTH_CRED_FILE, authStore);
+      appendServerAuditLog({
+        actor,
+        action: 'Đặt lại mật khẩu mặc định toàn hệ thống',
+        actionType: 'auth_reset_password',
+        module: 'Quản trị hệ thống',
+        targetType: 'account',
+        targetId: 'ALL',
+        targetLabel: 'Toàn bộ tài khoản',
+        detail: `SUPER ADMIN khôi phục mật khẩu mặc định (${DEFAULT_STAFF_PASSWORD}) cho tất cả ${schoolDb.data.users.length} tài khoản.`,
+      });
+      return res.json({
+        ok: true,
+        message: `Đã đặt lại mật khẩu mặc định (${DEFAULT_STAFF_PASSWORD}) cho tất cả tài khoản.`,
+      });
+    }
+
     const target =
       (typeof targetUid === 'string' && schoolDb.data.users.find((u) => u.uid === targetUid)) ||
       (typeof targetUsername === 'string' && findAccountByIdentifier(targetUsername)) ||
@@ -2018,7 +2079,20 @@ function createExpressApp(): express.Express {
     }
 
     if (resetToDefault === true) {
-      delete authStore.credentials[target.uid];
+      if (isAdminAccount(target) && target.uid === ADMIN_UID) {
+        const existingAdminCred = authStore.credentials[ADMIN_UID];
+        const hashed = hashSecret(DEFAULT_ADMIN_PASSWORD);
+        authStore.credentials[ADMIN_UID] = {
+          ...(existingAdminCred || {}),
+          salt: hashed.salt,
+          hash: hashed.hash,
+          updatedAt: new Date().toISOString(),
+          isDefaultPassword: true,
+          mustChangePassword: false,
+        };
+      } else {
+        delete authStore.credentials[target.uid];
+      }
       writeJsonAtomic(AUTH_CRED_FILE, authStore);
       const label = isAdminAccount(target) ? ADMIN_USERNAME : target.email;
       appendServerAuditLog({
@@ -2029,11 +2103,11 @@ function createExpressApp(): express.Express {
         targetType: 'account',
         targetId: target.uid,
         targetLabel: label,
-        detail: `Quản trị viên khôi phục mật khẩu mặc định cho tài khoản ${target.fullName} (${label}).`,
+        detail: `Quản trị viên khôi phục mật khẩu mặc định (${DEFAULT_STAFF_PASSWORD}) cho tài khoản ${target.fullName} (${label}).`,
       });
       return res.json({
         ok: true,
-        message: `Đã khôi phục mật khẩu mặc định cho tài khoản ${label}.`,
+        message: `Đã khôi phục mật khẩu mặc định (${DEFAULT_STAFF_PASSWORD}) cho tài khoản ${label}.`,
       });
     }
 
@@ -2044,10 +2118,14 @@ function createExpressApp(): express.Express {
     }
 
     const hashed = hashSecret(newPassword.trim());
+    const existingTargetCred = authStore.credentials[target.uid];
     authStore.credentials[target.uid] = {
+      ...(existingTargetCred || {}),
       salt: hashed.salt,
       hash: hashed.hash,
       updatedAt: new Date().toISOString(),
+      isDefaultPassword: false,
+      mustChangePassword: false,
     };
     writeJsonAtomic(AUTH_CRED_FILE, authStore);
 
@@ -2063,159 +2141,176 @@ function createExpressApp(): express.Express {
   // =========================================================================
 
   app.post('/api/uploads/document', async (req, res) => {
-    const actor = resolveAuthenticatedUser(req);
-    if (!actor) {
-      return res.status(401).json({ error: 'Vui lòng đăng nhập để tải tệp công văn lên hệ thống.' });
-    }
-    const perms = resolvePermissions(actor);
-    const partyPerms = resolvePartyPermissions(
-      actor,
-      schoolDb.data.partyMembers || [],
-      schoolDb.data.partyBranches || []
-    );
-    const isPartyAttachment = req.body?.category === 'party';
-    const canUploadPartyFile =
-      isPartyAttachment && (partyPerms.canManageAllBranches || partyPerms.managedBranchIds.length > 0);
-    if (!perms.canPushDispatch && !perms.canPublishAnnouncement && !canUploadPartyFile) {
-      return res.status(403).json({
-        error: 'Tài khoản của bạn không có quyền tải tệp đính kèm lên hệ thống.',
-      });
-    }
-
-    const { fileName, mimeType, fileBase64, category } = req.body ?? {};
-    if (typeof fileName !== 'string' || !fileName.trim() || typeof fileBase64 !== 'string' || !fileBase64.trim()) {
-      return res.status(400).json({ error: 'Vui lòng chọn tệp công văn hợp lệ để tải lên.' });
-    }
-
-    const safeOriginalName = path.basename(fileName.trim()).replace(/[\r\n\0]/g, '');
-    const ext = path.extname(safeOriginalName).toLowerCase();
-    if (ext && !ALLOWED_DOCUMENT_EXTS.has(ext)) {
-      return res.status(400).json({
-        error: `Định dạng tệp "${ext}" không được hỗ trợ. Hỗ trợ: PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, TXT, JPG, PNG, ZIP, RAR và tài liệu văn phòng thông dụng.`,
-      });
-    }
-
-    const cleanBase64 = fileBase64.includes(',') ? fileBase64.split(',')[1] : fileBase64;
-    const buf = Buffer.from(cleanBase64, 'base64');
-    if (buf.length === 0) {
-      return res.status(400).json({ error: 'Tệp tải lên bị trống (0 byte).' });
-    }
-    if (buf.length > MAX_DOCUMENT_BYTES) {
-      return res.status(413).json({
-        error: 'Dung lượng tệp vượt quá giới hạn tối đa 20MB cho phép.',
-      });
-    }
-
-    const fileId = makeServerId('docfile');
-    const safeExt = ext && /^[.][a-z0-9]{1,8}$/.test(ext) ? ext : '.bin';
-    const storedName = `${fileId}${safeExt}`;
-    ensureDataDirs();
-    fs.writeFileSync(path.join(DOC_UPLOADS_DIR, storedName), buf);
-    if (isCloudBlobEnabled()) {
-      queueCloudTask(
-        writeCloudBuffer(`uploads/documents/${storedName}`, buf, String(mimeType || 'application/octet-stream'))
-      );
-    }
-
-    // Inspect archive entries safely if ZIP or RAR
-    let extractedFiles: string[] | undefined;
-    if (safeExt === '.zip' || safeExt === '.rar') {
-      const inspection = await extractDocumentContent(buf, safeOriginalName, String(mimeType || ''));
-      if (inspection.archiveEntries) {
-        extractedFiles = inspection.archiveEntries.map((e) => e.name);
+    try {
+      const actor = resolveAuthenticatedUser(req);
+      if (!actor) {
+        return res.status(401).json({ error: 'Vui lòng đăng nhập để tải tệp công văn lên hệ thống.' });
       }
+      const perms = resolvePermissions(actor);
+      const partyPerms = resolvePartyPermissions(
+        actor,
+        schoolDb.data.partyMembers || [],
+        schoolDb.data.partyBranches || []
+      );
+      const isPartyAttachment = req.body?.category === 'party';
+      const canUploadPartyFile =
+        isPartyAttachment && (partyPerms.canManageAllBranches || partyPerms.managedBranchIds.length > 0);
+      if (!perms.canPushDispatch && !perms.canPublishAnnouncement && !canUploadPartyFile) {
+        return res.status(403).json({
+          error: 'Tài khoản của bạn không có quyền tải tệp đính kèm lên hệ thống.',
+        });
+      }
+
+      const { fileName, mimeType, fileBase64, category } = req.body ?? {};
+      if (typeof fileName !== 'string' || !fileName.trim() || typeof fileBase64 !== 'string' || !fileBase64.trim()) {
+        return res.status(400).json({ error: 'Vui lòng chọn tệp công văn hợp lệ để tải lên.' });
+      }
+
+      const safeOriginalName = path.basename(fileName.trim()).replace(/[\r\n\0]/g, '');
+      const ext = path.extname(safeOriginalName).toLowerCase();
+      if (ext && !ALLOWED_DOCUMENT_EXTS.has(ext)) {
+        return res.status(400).json({
+          error: `Định dạng tệp "${ext}" không được hỗ trợ. Hỗ trợ: PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, TXT, JPG, PNG, ZIP, RAR và tài liệu văn phòng thông dụng.`,
+        });
+      }
+
+      const cleanBase64 = fileBase64.includes(',') ? fileBase64.split(',')[1] : fileBase64;
+      const buf = Buffer.from(cleanBase64, 'base64');
+      if (buf.length === 0) {
+        return res.status(400).json({ error: 'Tệp tải lên bị trống (0 byte).' });
+      }
+      if (buf.length > MAX_DOCUMENT_BYTES) {
+        return res.status(413).json({
+          error: 'Dung lượng tệp vượt quá giới hạn tối đa 20MB cho phép.',
+        });
+      }
+
+      const fileId = makeServerId('docfile');
+      const safeExt = ext && /^[.][a-z0-9]{1,8}$/.test(ext) ? ext : '.bin';
+      const storedName = `${fileId}${safeExt}`;
+      ensureDataDirs();
+      fs.writeFileSync(path.join(DOC_UPLOADS_DIR, storedName), buf);
+      if (isCloudBlobEnabled()) {
+        queueCloudTask(
+          writeCloudBuffer(`uploads/documents/${storedName}`, buf, String(mimeType || 'application/octet-stream'))
+        );
+      }
+
+      // Inspect archive entries safely if ZIP or RAR
+      let extractedFiles: string[] | undefined;
+      if (safeExt === '.zip' || safeExt === '.rar') {
+        try {
+          const inspection = await extractDocumentContent(buf, safeOriginalName, String(mimeType || ''));
+          if (inspection.archiveEntries) {
+            extractedFiles = inspection.archiveEntries.map((e) => e.name);
+          }
+        } catch {
+          // Non-fatal during upload; full diagnostic returned during AI analysis
+        }
+      }
+
+      const uploadedAt = new Date().toISOString();
+      const resolvedCategory: StoredFileMeta['category'] =
+        category === 'school' ||
+        category === 'professional' ||
+        category === 'party' ||
+        category === 'union' ||
+        category === 'directive'
+          ? category
+          : 'pending';
+
+      const meta: StoredFileMeta = {
+        id: fileId,
+        kind: 'document',
+        storedName,
+        originalName: safeOriginalName,
+        mimeType: String(mimeType || 'application/octet-stream'),
+        sizeBytes: buf.length,
+        category: resolvedCategory,
+        uploadedBy: actor.uid,
+        uploadedAt,
+        extractedFiles,
+      };
+      filesIndex.files[fileId] = meta;
+      writeJsonAtomic(FILES_INDEX_FILE, filesIndex);
+
+      const attachment: AnnouncementAttachment = {
+        id: fileId,
+        fileName: safeOriginalName,
+        mimeType: meta.mimeType,
+        sizeBytes: buf.length,
+        url: `/api/files/documents/${fileId}`,
+        uploadedAt,
+        extractedFiles,
+      };
+
+      return res.json({
+        ok: true,
+        attachment,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Lỗi không xác định khi tải tệp công văn.';
+      return res.status(500).json({ error: msg });
     }
-
-    const uploadedAt = new Date().toISOString();
-    const resolvedCategory: StoredFileMeta['category'] =
-      category === 'school' ||
-      category === 'professional' ||
-      category === 'party' ||
-      category === 'union' ||
-      category === 'directive'
-        ? category
-        : 'pending';
-
-    const meta: StoredFileMeta = {
-      id: fileId,
-      kind: 'document',
-      storedName,
-      originalName: safeOriginalName,
-      mimeType: String(mimeType || 'application/octet-stream'),
-      sizeBytes: buf.length,
-      category: resolvedCategory,
-      uploadedBy: actor.uid,
-      uploadedAt,
-      extractedFiles,
-    };
-    filesIndex.files[fileId] = meta;
-    writeJsonAtomic(FILES_INDEX_FILE, filesIndex);
-
-    const attachment: AnnouncementAttachment = {
-      id: fileId,
-      fileName: safeOriginalName,
-      mimeType: meta.mimeType,
-      sizeBytes: buf.length,
-      url: `/api/files/documents/${fileId}`,
-      uploadedAt,
-      extractedFiles,
-    };
-
-    return res.json({
-      ok: true,
-      attachment,
-    });
   });
 
   app.get('/api/files/documents/:fileId', async (req, res) => {
-    const fileId = String(req.params.fileId || '').trim();
-    if (!/^[a-zA-Z0-9_-]{4,80}$/.test(fileId)) {
-      return res.status(400).json({ error: 'Mã tệp không hợp lệ.' });
-    }
+    try {
+      const fileId = String(req.params.fileId || '').trim();
+      if (!/^[a-zA-Z0-9_-]{4,80}$/.test(fileId)) {
+        return res.status(400).json({ error: 'Mã tệp không hợp lệ.' });
+      }
 
-    const meta = filesIndex.files[fileId];
-    if (!meta || meta.kind !== 'document') {
-      return res.status(404).json({ error: 'Không tìm thấy tệp công văn đính kèm.' });
-    }
+      const meta = filesIndex.files[fileId];
+      if (!meta || meta.kind !== 'document') {
+        return res.status(404).json({ error: 'Không tìm thấy tệp công văn đính kèm.' });
+      }
 
-    const actor = resolveAuthenticatedUser(req);
-    const linkedAnn = meta.announcementId
-      ? schoolDb.data.announcements.find((a) => a.id === meta.announcementId)
-      : schoolDb.data.announcements.find((a) => a.attachment?.id === fileId);
+      const actor = resolveAuthenticatedUser(req);
+      const linkedAnn = meta.announcementId
+        ? schoolDb.data.announcements.find((a) => a.id === meta.announcementId)
+        : schoolDb.data.announcements.find((a) => a.attachment?.id === fileId);
 
-    const effectiveCategory = linkedAnn?.category || meta.category;
+      const effectiveCategory = linkedAnn?.category || meta.category;
 
-    // Strict backend access control: Party files ONLY accessible to verified Party members
-    if (effectiveCategory === 'party') {
-      if (!actor || !resolvePermissions(actor).canAccessParty) {
-        return res.status(403).json({
-          error: 'Tệp công văn Đảng bộ được bảo mật riêng. Chỉ Đảng viên được phân quyền mới có quyền xem/tải.',
+      // Strict backend access control: Party files ONLY accessible to verified Party members (or SUPER ADMIN)
+      if (effectiveCategory === 'party') {
+        if (!actor || !resolvePermissions(actor).canAccessParty) {
+          return res.status(403).json({
+            error: 'Tệp công văn Đảng bộ được bảo mật riêng. Chỉ Đảng viên được phân quyền mới có quyền xem/tải.',
+          });
+        }
+      } else if (
+        meta.category === 'pending' &&
+        (!actor || (actor.uid !== meta.uploadedBy && !isAdminAccount(actor)))
+      ) {
+        return res.status(403).json({ error: 'Tệp chưa được công bố.' });
+      } else if (!actor) {
+        return res.status(401).json({
+          error: 'Vui lòng đăng nhập tài khoản nhà trường để xem hoặc tải tệp công văn đính kèm.',
         });
       }
-    } else if (meta.category === 'pending' && (!actor || actor.uid !== meta.uploadedBy)) {
-      return res.status(403).json({ error: 'Tệp chưa được công bố.' });
-    } else if (!actor) {
-      return res.status(401).json({
-        error: 'Vui lòng đăng nhập tài khoản nhà trường để xem hoặc tải tệp công văn đính kèm.',
-      });
-    }
 
-    const fullPath = path.join(DOC_UPLOADS_DIR, path.basename(meta.storedName));
-    await ensureLocalFileFromCloud(fullPath, `uploads/documents/${path.basename(meta.storedName)}`);
-    if (!fs.existsSync(fullPath)) {
-      return res.status(404).json({ error: 'Tệp công văn không còn tồn tại trên máy chủ lưu trữ.' });
-    }
+      const fullPath = path.join(DOC_UPLOADS_DIR, path.basename(meta.storedName));
+      await ensureLocalFileFromCloud(fullPath, `uploads/documents/${path.basename(meta.storedName)}`);
+      if (!fs.existsSync(fullPath)) {
+        return res.status(404).json({ error: 'Tệp công văn không còn tồn tại trên máy chủ lưu trữ.' });
+      }
 
-    const isPreview = req.query.preview === '1';
-    const dispositionType = isPreview ? 'inline' : 'attachment';
-    const encodedName = encodeURIComponent(meta.originalName);
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Content-Type', meta.mimeType || 'application/octet-stream');
-    res.setHeader(
-      'Content-Disposition',
-      `${dispositionType}; filename="${meta.originalName.replace(/["\\\r\n]/g, '_')}"; filename*=UTF-8''${encodedName}`
-    );
-    return res.sendFile(fullPath);
+      const isPreview = req.query.preview === '1';
+      const dispositionType = isPreview ? 'inline' : 'attachment';
+      const encodedName = encodeURIComponent(meta.originalName);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Type', meta.mimeType || 'application/octet-stream');
+      res.setHeader(
+        'Content-Disposition',
+        `${dispositionType}; filename="${meta.originalName.replace(/["\\\r\n]/g, '_')}"; filename*=UTF-8''${encodedName}`
+      );
+      return res.sendFile(fullPath);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Lỗi khi tải tệp công văn.';
+      return res.status(500).json({ error: msg });
+    }
   });
 
   // AI Document Reading, Extraction (incl. ZIP/RAR/PPTX/Word/Excel/PDF/Images) & Structured Summarization
@@ -3759,54 +3854,60 @@ ${combinedText ? `NỘI DUNG TÀI LIỆU:\n${combinedText}` : 'Hãy đọc trự
   });
 
   // Dry-run Staging Restore Preview (validates checksum & compares scope before touching production)
-  app.post('/api/backups/:id/preview', (req, res) => {
-    const actor = resolveAuthenticatedUser(req);
-    if (!actor) return res.status(401).json({ error: 'Vui lòng đăng nhập.' });
-    const perms = resolvePermissions(actor);
-    if (!perms.canManageBackups) {
-      return res.status(403).json({ error: 'Chỉ Quản trị viên / Hiệu trưởng mới có quyền kiểm tra bản sao lưu.' });
-    }
-    const backupId = path.basename(String(req.params.id || ''));
-    const snap = backupsIndex.snapshots.find((s) => s.id === backupId);
-    if (!snap) return res.status(404).json({ error: 'Không tìm thấy phiên bản sao lưu.' });
+  app.post('/api/backups/:id/preview', async (req, res) => {
+    try {
+      const actor = resolveAuthenticatedUser(req);
+      if (!actor) return res.status(401).json({ error: 'Vui lòng đăng nhập.' });
+      const perms = resolvePermissions(actor);
+      if (!perms.canManageBackups) {
+        return res.status(403).json({ error: 'Chỉ Quản trị viên / Hiệu trưởng mới có quyền kiểm tra bản sao lưu.' });
+      }
+      const backupId = path.basename(String(req.params.id || ''));
+      const snap = backupsIndex.snapshots.find((s) => s.id === backupId);
+      if (!snap) return res.status(404).json({ error: 'Không tìm thấy phiên bản sao lưu.' });
 
-    const dbBackupPath = path.join(BACKUPS_DIR, backupId, 'school-db.backup.json');
-    if (!fs.existsSync(dbBackupPath)) {
-      return res.status(404).json({ error: 'Tệp sao lưu không còn tồn tại trên phân vùng lưu trữ.' });
-    }
-    const raw = fs.readFileSync(dbBackupPath, 'utf8');
-    const actualChecksum = crypto.createHash('sha256').update(raw, 'utf8').digest('hex');
-    const integrityValid = actualChecksum === snap.checksumSha256;
-    const parsed = JSON.parse(raw) as PersistedSchoolDb;
+      const dbBackupPath = path.join(BACKUPS_DIR, backupId, 'school-db.backup.json');
+      await ensureLocalFileFromCloud(dbBackupPath, `backups/${backupId}/school-db.backup.json`);
+      if (!fs.existsSync(dbBackupPath)) {
+        return res.status(404).json({ error: 'Tệp sao lưu không còn tồn tại trên phân vùng lưu trữ.' });
+      }
+      const raw = fs.readFileSync(dbBackupPath, 'utf8');
+      const actualChecksum = crypto.createHash('sha256').update(raw, 'utf8').digest('hex');
+      const integrityValid = actualChecksum === snap.checksumSha256;
+      const parsed = JSON.parse(raw) as PersistedSchoolDb;
 
-    return res.json({
-      ok: true,
-      integrityValid,
-      snapshot: snap,
-      currentCounts: {
-        campuses: schoolDb.data.campuses.length,
-        classes: schoolDb.data.classes.length,
-        students: schoolDb.data.students.filter((s) => s.status !== 'deleted').length,
-        staff: schoolDb.data.staff.length,
-        announcements: schoolDb.data.announcements.length,
-        equipmentReports: (schoolDb.data.equipmentReports || []).length,
-        auditLogs: schoolDb.data.auditLogs.length,
-      },
-      backupCounts: {
-        campuses: parsed.data.campuses.length,
-        classes: parsed.data.classes.length,
-        students: parsed.data.students.filter((s) => s.status !== 'deleted').length,
-        staff: parsed.data.staff.length,
-        announcements: parsed.data.announcements.length,
-        equipmentReports: (parsed.data.equipmentReports || []).length,
-        auditLogs: parsed.data.auditLogs.length,
-      },
-      attachmentsRecoverable: snap.attachmentsCount,
-    });
+      return res.json({
+        ok: true,
+        integrityValid,
+        snapshot: snap,
+        currentCounts: {
+          campuses: schoolDb.data.campuses.length,
+          classes: schoolDb.data.classes.length,
+          students: schoolDb.data.students.filter((s) => s.status !== 'deleted').length,
+          staff: schoolDb.data.staff.length,
+          announcements: schoolDb.data.announcements.length,
+          equipmentReports: (schoolDb.data.equipmentReports || []).length,
+          auditLogs: schoolDb.data.auditLogs.length,
+        },
+        backupCounts: {
+          campuses: parsed.data.campuses.length,
+          classes: parsed.data.classes.length,
+          students: parsed.data.students.filter((s) => s.status !== 'deleted').length,
+          staff: parsed.data.staff.length,
+          announcements: parsed.data.announcements.length,
+          equipmentReports: (parsed.data.equipmentReports || []).length,
+          auditLogs: parsed.data.auditLogs.length,
+        },
+        attachmentsRecoverable: snap.attachmentsCount,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Lỗi kiểm tra bản sao lưu.';
+      return res.status(500).json({ error: msg });
+    }
   });
 
   // Confirmed Restore with automatic Pre-Restore Safety Snapshot & Attachment Recovery
-  app.post('/api/backups/:id/restore', (req, res) => {
+  app.post('/api/backups/:id/restore', async (req, res) => {
     const actor = resolveAuthenticatedUser(req);
     if (!actor) return res.status(401).json({ error: 'Vui lòng đăng nhập.' });
     const perms = resolvePermissions(actor);
@@ -3823,6 +3924,15 @@ ${combinedText ? `NỘI DUNG TÀI LIỆU:\n${combinedText}` : 'Hãy đọc trự
 
     const snapDir = path.join(BACKUPS_DIR, backupId);
     const dbBackupPath = path.join(snapDir, 'school-db.backup.json');
+    try {
+      await ensureLocalFileFromCloud(dbBackupPath, `backups/${backupId}/school-db.backup.json`);
+      await ensureLocalFileFromCloud(
+        path.join(snapDir, 'files-index.backup.json'),
+        `backups/${backupId}/files-index.backup.json`
+      );
+    } catch {
+      // handled by existsSync check below
+    }
     if (!fs.existsSync(dbBackupPath)) {
       return res.status(404).json({ error: 'Tệp sao lưu bị thiếu trên hệ thống lưu trữ độc lập.' });
     }
@@ -3957,17 +4067,23 @@ ${combinedText ? `NỘI DUNG TÀI LIỆU:\n${combinedText}` : 'Hãy đọc trự
     }
   });
 
-  app.get('/api/backups/:id/download', (req, res) => {
-    const actor = resolveAuthenticatedUser(req);
-    if (!actor || !resolvePermissions(actor).canManageBackups) {
-      return res.status(403).json({ error: 'Không có quyền tải bản sao lưu.' });
+  app.get('/api/backups/:id/download', async (req, res) => {
+    try {
+      const actor = resolveAuthenticatedUser(req);
+      if (!actor || !resolvePermissions(actor).canManageBackups) {
+        return res.status(403).json({ error: 'Không có quyền tải bản sao lưu.' });
+      }
+      const backupId = path.basename(String(req.params.id || ''));
+      const dbBackupPath = path.join(BACKUPS_DIR, backupId, 'school-db.backup.json');
+      await ensureLocalFileFromCloud(dbBackupPath, `backups/${backupId}/school-db.backup.json`);
+      if (!fs.existsSync(dbBackupPath)) return res.status(404).json({ error: 'Không tìm thấy bản sao lưu.' });
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="EDU_HOAINHON_${backupId}.json"`);
+      return res.sendFile(dbBackupPath);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Lỗi tải bản sao lưu.';
+      return res.status(500).json({ error: msg });
     }
-    const backupId = path.basename(String(req.params.id || ''));
-    const dbBackupPath = path.join(BACKUPS_DIR, backupId, 'school-db.backup.json');
-    if (!fs.existsSync(dbBackupPath)) return res.status(404).json({ error: 'Không tìm thấy bản sao lưu.' });
-    res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="EDU_HOAINHON_${backupId}.json"`);
-    return res.sendFile(dbBackupPath);
   });
 
   app.delete('/api/backups/:id', (req, res) => {
@@ -4082,6 +4198,9 @@ ${combinedText ? `NỘI DUNG TÀI LIỆU:\n${combinedText}` : 'Hãy đọc trự
       const imageId = makeServerId('img');
       const storedName = `${imageId}${validFmt.ext}`;
       fs.writeFileSync(path.join(GALLERY_UPLOADS_DIR, storedName), buf);
+      if (isCloudBlobEnabled()) {
+        queueCloudTask(writeCloudBuffer(`uploads/gallery/${storedName}`, buf, validFmt.mime));
+      }
 
       filesIndex.files[imageId] = {
         id: imageId,
@@ -4152,35 +4271,40 @@ ${combinedText ? `NỘI DUNG TÀI LIỆU:\n${combinedText}` : 'Hãy đọc trự
   });
 
   app.get('/api/files/gallery/:imageId', async (req, res) => {
-    const imageId = String(req.params.imageId || '').trim();
-    if (!/^[a-zA-Z0-9_-]{4,80}$/.test(imageId)) {
-      return res.status(400).json({ error: 'Mã hình ảnh không hợp lệ.' });
-    }
-
-    const meta = filesIndex.files[imageId];
-    if (!meta || meta.kind !== 'gallery') {
-      return res.status(404).json({ error: 'Không tìm thấy hình ảnh.' });
-    }
-
-    if (meta.category === 'Đảng bộ') {
-      const actor = resolveAuthenticatedUser(req);
-      if (!actor || !resolvePermissions(actor).canAccessParty) {
-        return res.status(403).json({
-          error: 'Hình ảnh thuộc mục Đảng bộ chỉ hiển thị với tài khoản Đảng viên được phân quyền.',
-        });
+    try {
+      const imageId = String(req.params.imageId || '').trim();
+      if (!/^[a-zA-Z0-9_-]{4,80}$/.test(imageId)) {
+        return res.status(400).json({ error: 'Mã hình ảnh không hợp lệ.' });
       }
-    }
 
-    const fullPath = path.join(GALLERY_UPLOADS_DIR, path.basename(meta.storedName));
-    await ensureLocalFileFromCloud(fullPath, `uploads/gallery/${path.basename(meta.storedName)}`);
-    if (!fs.existsSync(fullPath)) {
-      return res.status(404).json({ error: 'Hình ảnh không tồn tại trên máy chủ.' });
-    }
+      const meta = filesIndex.files[imageId];
+      if (!meta || meta.kind !== 'gallery') {
+        return res.status(404).json({ error: 'Không tìm thấy hình ảnh.' });
+      }
 
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Cache-Control', 'private, max-age=3600');
-    res.setHeader('Content-Type', meta.mimeType || 'image/jpeg');
-    return res.sendFile(fullPath);
+      if (meta.category === 'Đảng bộ') {
+        const actor = resolveAuthenticatedUser(req);
+        if (!actor || !resolvePermissions(actor).canAccessParty) {
+          return res.status(403).json({
+            error: 'Hình ảnh thuộc mục Đảng bộ chỉ hiển thị với tài khoản Đảng viên được phân quyền.',
+          });
+        }
+      }
+
+      const fullPath = path.join(GALLERY_UPLOADS_DIR, path.basename(meta.storedName));
+      await ensureLocalFileFromCloud(fullPath, `uploads/gallery/${path.basename(meta.storedName)}`);
+      if (!fs.existsSync(fullPath)) {
+        return res.status(404).json({ error: 'Hình ảnh không tồn tại trên máy chủ.' });
+      }
+
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'private, max-age=3600');
+      res.setHeader('Content-Type', meta.mimeType || 'image/jpeg');
+      return res.sendFile(fullPath);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Lỗi khi tải hình ảnh.';
+      return res.status(500).json({ error: msg });
+    }
   });
 
   // =========================================================================
@@ -6909,41 +7033,46 @@ ${combinedText ? `NỘI DUNG TÀI LIỆU:\n${combinedText}` : 'Hãy đọc trự
     res: express.Response,
     mode: 'download' | 'preview'
   ) => {
-    const actor = resolveAuthenticatedUser(req);
-    if (!actor) return res.status(401).json({ error: 'Vui lòng đăng nhập để truy cập học liệu nội bộ.' });
-    const perms = resolvePermissions(actor);
-    const matId = String(req.params.id || '');
-    const item = (schoolDb.data.learningMaterials || []).find((m) => m.id === matId);
-    if (!item) return res.status(404).json({ error: 'Không tìm thấy học liệu.' });
-    if (!canUserAccessLearningMaterial(actor, item, perms)) {
-      return res.status(403).json({ error: 'Bạn không có quyền truy cập học liệu nội bộ này.' });
+    try {
+      const actor = resolveAuthenticatedUser(req);
+      if (!actor) return res.status(401).json({ error: 'Vui lòng đăng nhập để truy cập học liệu nội bộ.' });
+      const perms = resolvePermissions(actor);
+      const matId = String(req.params.id || '');
+      const item = (schoolDb.data.learningMaterials || []).find((m) => m.id === matId);
+      if (!item) return res.status(404).json({ error: 'Không tìm thấy học liệu.' });
+      if (!canUserAccessLearningMaterial(actor, item, perms)) {
+        return res.status(403).json({ error: 'Bạn không có quyền truy cập học liệu nội bộ này.' });
+      }
+
+      const safeStorageKey = path.basename(item.storageKey);
+      const diskPath = path.join(LEARNING_MATERIALS_UPLOADS_DIR, safeStorageKey);
+      await ensureLocalFileFromCloud(diskPath, `uploads/learning-materials/${safeStorageKey}`);
+      if (!fs.existsSync(diskPath)) {
+        return res.status(404).json({ error: 'Tệp vật lý không tồn tại trên kho lưu trữ.' });
+      }
+
+      if (mode === 'download') {
+        item.downloadCount = (item.downloadCount || 0) + 1;
+        writeJsonAtomic(SCHOOL_DB_FILE, schoolDb);
+      }
+
+      const inlineSafe =
+        mode === 'preview' &&
+        ['.pdf', '.jpg', '.jpeg', '.png', '.webp', '.mp4', '.mov', '.mp3', '.wav', '.txt'].includes(item.ext);
+      const encodedName = encodeURIComponent(item.fileName);
+
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('Content-Type', item.mimeType || 'application/octet-stream');
+      res.setHeader(
+        'Content-Disposition',
+        `${inlineSafe ? 'inline' : 'attachment'}; filename*=UTF-8''${encodedName}`
+      );
+      return fs.createReadStream(diskPath).pipe(res);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Lỗi khi truy xuất tệp học liệu.';
+      return res.status(500).json({ error: msg });
     }
-
-    const safeStorageKey = path.basename(item.storageKey);
-    const diskPath = path.join(LEARNING_MATERIALS_UPLOADS_DIR, safeStorageKey);
-    await ensureLocalFileFromCloud(diskPath, `uploads/learning-materials/${safeStorageKey}`);
-    if (!fs.existsSync(diskPath)) {
-      return res.status(404).json({ error: 'Tệp vật lý không tồn tại trên kho lưu trữ.' });
-    }
-
-    if (mode === 'download') {
-      item.downloadCount = (item.downloadCount || 0) + 1;
-      writeJsonAtomic(SCHOOL_DB_FILE, schoolDb);
-    }
-
-    const inlineSafe =
-      mode === 'preview' &&
-      ['.pdf', '.jpg', '.jpeg', '.png', '.webp', '.mp4', '.mov', '.mp3', '.wav', '.txt'].includes(item.ext);
-    const encodedName = encodeURIComponent(item.fileName);
-
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Cache-Control', 'private, no-store');
-    res.setHeader('Content-Type', item.mimeType || 'application/octet-stream');
-    res.setHeader(
-      'Content-Disposition',
-      `${inlineSafe ? 'inline' : 'attachment'}; filename*=UTF-8''${encodedName}`
-    );
-    return fs.createReadStream(diskPath).pipe(res);
   };
 
   app.get('/api/learning-materials/:id/download', (req, res) =>
@@ -7384,6 +7513,18 @@ ${combinedText ? `NỘI DUNG TÀI LIỆU:\n${combinedText}` : 'Hãy đọc trự
     res.setHeader('Connection', 'keep-alive');
     res.flushHeaders?.();
 
+    if (IS_VERCEL) {
+      // On stateless Vercel Serverless, emit snapshot metadata and close immediately to prevent 300s Lambda hangs
+      res.write(
+        `retry: 45000\nevent: connected\ndata: ${JSON.stringify({
+          mode: 'serverless',
+          version: schoolDb.version,
+          updatedAt: schoolDb.updatedAt,
+        })}\n\n`
+      );
+      return res.end();
+    }
+
     const sub: SseSubscriber = {
       id: crypto.randomBytes(8).toString('hex'),
       res,
@@ -7391,7 +7532,11 @@ ${combinedText ? `NỘI DUNG TÀI LIỆU:\n${combinedText}` : 'Hãy đọc trự
     sseSubscribers.add(sub);
 
     res.write(
-      `event: connected\ndata: ${JSON.stringify({ version: schoolDb.version, updatedAt: schoolDb.updatedAt })}\n\n`
+      `event: connected\ndata: ${JSON.stringify({
+        mode: 'realtime',
+        version: schoolDb.version,
+        updatedAt: schoolDb.updatedAt,
+      })}\n\n`
     );
 
     const keepAlive = setInterval(() => {

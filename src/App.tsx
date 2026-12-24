@@ -66,7 +66,6 @@ function AppShell() {
     setAnnouncementListCategory,
     showChangePasswordModal,
     setShowChangePasswordModal,
-    mustChangePassword,
     data,
     toast,
     clearToast,
@@ -269,10 +268,10 @@ function AppShell() {
         />
       )}
 
-      {(showChangePasswordModal || mustChangePassword) && currentUser && (
+      {showChangePasswordModal && currentUser && (
         <ChangePasswordModal
           onClose={() => {
-            if (!mustChangePassword) setShowChangePasswordModal(false);
+            setShowChangePasswordModal(false);
           }}
         />
       )}
